@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <mutex>
 #include <cstdarg>
 
@@ -12,7 +13,19 @@ namespace OpenCDM {
 namespace Logging {
 namespace {
 
-const char kConfigPath[] = "/opt/rdk_adapter_logging.conf";
+// Default configuration file path - can be overridden via RDK_ADAPTER_LOGGING_CONF environment variable
+const char kDefaultConfigPath[] = "/opt/rdk_adapter_logging.conf";
+
+static const char* GetConfigPath()
+{
+    static const char* cached_path = nullptr;
+    if (cached_path == nullptr) {
+        const char* env_path = std::getenv("RDK_ADAPTER_LOGGING_CONF");
+        cached_path = (env_path != nullptr) ? env_path : kDefaultConfigPath;
+    }
+    return cached_path;
+}
+
 const int kDefaultLevel = Logging::WARNING;  // Default: WARNING (L2) and ERROR (L1) only
 std::once_flag gInitialization;
 std::mutex gOutputMutex;
@@ -20,7 +33,8 @@ std::atomic<int> gLogLevel{kDefaultLevel};
 
 void LoadConfiguration()
 {
-    FILE* config = std::fopen(kConfigPath, "r");
+    const char* config_path = GetConfigPath();
+    FILE* config = std::fopen(config_path, "r");
     if (config == nullptr) {
         return;
     }

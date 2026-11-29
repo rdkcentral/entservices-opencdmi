@@ -180,6 +180,11 @@ install(
         DESTINATION include/opencdm
 )
 
+install(
+        FILES ../helpers/OpenCDMLogger.h
+        DESTINATION include/helpers
+)
+
 InstallCMakeConfig(
         TARGETS ${TARGET})
 

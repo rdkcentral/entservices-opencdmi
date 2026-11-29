@@ -40,6 +40,9 @@ Create or edit the configuration file on your device:
 
 **File location:** `/opt/rdk_adapter_logging.conf`
 
+Set `RDK_ADAPTER_LOGGING_CONF` to use a configuration file at a different path.
+The environment variable is read during logger initialization.
+
 #### Option 1: Set using string names
 
 ```bash

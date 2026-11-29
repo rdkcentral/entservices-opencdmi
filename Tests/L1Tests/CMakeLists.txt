@@ -137,6 +137,7 @@ target_link_libraries(${PROJECT_NAME}
 target_include_directories(${PROJECT_NAME}
         PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../..>
         $<INSTALL_INTERFACE:include>
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks/devicesettings
