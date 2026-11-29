@@ -1121,11 +1121,12 @@ public:
 protected:
     void Session(Exchange::ISession* session)
     {
-        ASSERT((_session == nullptr) ^ (session == nullptr));
+        if (!((_session == nullptr) ^ (session == nullptr))) {
+            TRACE_L1("Session(): Invalid state - both _session and session cannot have same nullptr status");
+            return;
+        }
 
         if (session == nullptr) {
-
-            ASSERT (_session != nullptr);
 
             if (_session != nullptr) {
                  _session->Release();

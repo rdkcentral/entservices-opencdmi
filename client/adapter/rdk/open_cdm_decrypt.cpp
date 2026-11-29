@@ -131,6 +131,7 @@ OpenCDMError decryptWithOutputRestrictedRetry(struct OpenCDMSession* session, co
     }
 
     RDKPerf perf(__FUNCTION__);
+    TRACE_L3("Starting decryption with output restricted retry logic for key ID (length: %zu)", keyId.size());
 
     const auto deadline = std::chrono::steady_clock::now() + kOutputRestrictedRetryTimeout;
     OpenCDMError lastResult = ERROR_FAIL;

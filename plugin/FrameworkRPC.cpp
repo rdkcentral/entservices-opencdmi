@@ -338,7 +338,7 @@ namespace Plugin {
                              if(contentType == 0x80000007)
                               {
                                     svpmemoryhandle = FPSSvpOut();
-                                    TRACE(Trace::Information, (_T("FPS SVP out handle 0x%x"), svpmemoryhandle));
+                                    TRACE_L3(_T("FPS SVP out handle 0x%x"), svpmemoryhandle);
                                     decryptedmem =(void *)&svpmemoryhandle;
 
                                }
@@ -347,7 +347,7 @@ namespace Plugin {
                                      //Allocate the memory
                                      decryptedmem = (void *)calloc(1, encryptedDataSize);
                                      if (decryptedmem == nullptr) {
-                                         TRACE(Trace::Error, (_T("FPS audio decrypt: calloc failed for %u bytes"), encryptedDataSize));
+                                         TRACE_L1(_T("FPS audio decrypt: calloc failed for %u bytes"), encryptedDataSize);
                                          Status(static_cast<uint32_t>(-1));
                                          Consumed();
                                          continue;
@@ -451,7 +451,7 @@ namespace Plugin {
 
                                 if ((cr == 0) && (clearContentSize != 0)) {
                                     if (clearContentSize != BytesWritten()) {
-                                        TRACE(Trace::Information, (_T("Returned clear sample size (%d) differs from encrypted buffer size (%d)"), clearContentSize, BytesWritten()));
+                                        TRACE_L3(_T("Returned clear sample size (%d) differs from encrypted buffer size (%d)"), clearContentSize, BytesWritten());
                                         Size(clearContentSize);
                                     }
 

@@ -193,6 +193,11 @@ install(
         DESTINATION include/opencdm
 )
 
+install(
+        FILES ../helpers/OpenCDMLogger.h
+        DESTINATION include/helpers
+)
+
 # Installed Module.h includes <helpers/OpenCDMLogger.h>; provide it in both public include layouts
 install(
         FILES ../helpers/OpenCDMLogger.h
