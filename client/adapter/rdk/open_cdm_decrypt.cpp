@@ -29,6 +29,9 @@
 #include <cstdarg>             // va_list, va_start, va_end — adapter_logging
 #include <cstdint>             // uint8_t, uint32_t
 #include <cstdio>              // vsnprintf
+#include <iomanip>             // std::hex, std::setfill, std::setw
+#include <sstream>             // std::ostringstream
+#include <string>              // std::string
 #include <thread>              // std::this_thread::sleep_for
 #include <vector>              // std::vector<uint8_t>
 
@@ -68,6 +71,16 @@ static void adapter_logging(int level, const char* func, int line, const char* f
 
 constexpr std::chrono::milliseconds kOutputRestrictedRetryInterval{250};
 constexpr std::chrono::seconds kOutputRestrictedRetryTimeout{6};
+
+static std::string toHexString(const std::vector<uint8_t>& data)
+{
+    std::ostringstream output;
+    output << std::hex << std::setfill('0');
+    for (const uint8_t byte : data) {
+        output << std::setw(2) << static_cast<unsigned>(byte);
+    }
+    return output.str();
+}
 
 bool isOutputRestrictedStatus(KeyStatus status)
 {
@@ -131,7 +144,8 @@ OpenCDMError decryptWithOutputRestrictedRetry(struct OpenCDMSession* session, co
     }
 
     RDKPerf(__FUNCTION__);
-    TRACE_L3("Starting decryption with output restricted retry logic for key ID (length: %zu)", keyId.size());
+    TRACE_L3("Starting decryption with output restricted retry logic for key ID (%zu bytes): %s",
+             keyId.size(), toHexString(keyId).c_str());
 
     const auto deadline = std::chrono::steady_clock::now() + kOutputRestrictedRetryTimeout;
     OpenCDMError lastResult = ERROR_FAIL;

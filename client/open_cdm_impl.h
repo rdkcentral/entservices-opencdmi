@@ -1046,8 +1046,7 @@ public:
 
     uint32_t SessionIdExt() const
     {
-        if (_sessionExt == nullptr) {
-            TRACE_L1("SessionIdExt() only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
             return OpenCDMError::ERROR_INVALID_SESSION;
         }
         return _sessionExt->SessionIdExt();
@@ -1056,8 +1055,7 @@ public:
     Exchange::OCDM_RESULT SetDrmHeader(const uint8_t drmHeader[],
         uint32_t drmHeaderLength)
     {
-        if (_sessionExt == nullptr) {
-            TRACE_L1("SetDrmHeader() only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->SetDrmHeader(drmHeader, drmHeaderLength);
@@ -1067,8 +1065,7 @@ public:
         uint16_t& challengeSize,
         uint32_t isLDL)
     {
-        if (_sessionExt == nullptr) {
-            TRACE_L1("GetChallengeDataExt() only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->GetChallengeDataExt(challenge, challengeSize, isLDL);
@@ -1076,8 +1073,7 @@ public:
 
     Exchange::OCDM_RESULT CancelChallengeDataExt()
     {
-        if (_sessionExt == nullptr) {
-            TRACE_L1("CancelChallengeDataExt() only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->CancelChallengeDataExt();
@@ -1087,8 +1083,7 @@ public:
         uint16_t licenseDataSize,
         uint8_t* secureStopId)
     {
-        if (_sessionExt == nullptr) {
-            TRACE_L1("StoreLicenseData() only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->StoreLicenseData(licenseData, licenseDataSize,
@@ -1097,8 +1092,7 @@ public:
 
     Exchange::OCDM_RESULT SelectKeyId(const uint8_t keyLength, const uint8_t keyId[])
     {
-        if (_sessionExt == nullptr) {
-            TRACE_L1("SelectKeyId() only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->SelectKeyId(keyLength, keyId);
@@ -1106,8 +1100,7 @@ public:
 
     Exchange::OCDM_RESULT CleanDecryptContext()
     {
-        if (_sessionExt == nullptr) {
-            TRACE_L1("CleanDecryptContext() only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->CleanDecryptContext();
@@ -1228,6 +1221,15 @@ protected:
     }
 
 private:
+    bool CheckSession(const char* methodName) const
+    {
+        if (_sessionExt != nullptr) {
+            return true;
+        }
+        TRACE_L1("%s() only works on Exchange::ISessionExt implementations.", methodName);
+        return false;
+    }
+
     std::string _sessionId;
     std::atomic<DataExchange*> _decryptSession;
     Exchange::ISession* _session;
