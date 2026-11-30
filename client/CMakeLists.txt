@@ -51,6 +51,7 @@ option(CDMI_ADAPTER_IMPLEMENTATION "Defines which implementation is used." "None
 
 
 add_library(${TARGET} SHARED
+        ../helpers/OpenCDMLogger.cpp
         CapsParser.cpp
         open_cdm.cpp
         open_cdm_ext.cpp
@@ -81,6 +82,7 @@ target_link_libraries(${TARGET}
 target_include_directories( ${TARGET}
         PUBLIC
           $<INSTALL_INTERFACE:include/opencdm>
+          $<INSTALL_INTERFACE:include>
           $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/..>
         )
 
@@ -190,6 +192,11 @@ install(
 install(
         FILES ${PUBLIC_HEADERS}
         DESTINATION include/opencdm
+)
+
+install(
+        FILES ../helpers/OpenCDMLogger.h
+        DESTINATION include/helpers
 )
 
 InstallCMakeConfig(
