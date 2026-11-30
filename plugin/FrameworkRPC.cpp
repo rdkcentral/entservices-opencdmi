@@ -1607,7 +1607,7 @@ namespace Plugin {
         {
             uint32_t result = Core::ERROR_NONE;
 
-            OpenCDM::Logging::Initialize();
+            OpenCDMLogging::Logging::Initialize();
             _shell = service;
 
             _shell->AddRef();
