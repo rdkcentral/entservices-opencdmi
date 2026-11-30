@@ -485,7 +485,7 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_once(struct OpenCDMSession
             }
             RDKPerf perf(perfString.c_str());
 
-            if (s_svpSetValueFn && session->NeedsDecryptToHostUpdate(capsParser.IsSecureMemoryDisabled())) {
+            if (s_svpSetValueFn) {
                 const gboolean decryptToHost = capsParser.IsSecureMemoryDisabled() ? TRUE : FALSE;
                 if (!s_svpSetValueFn(session->SessionPrivateData(),
                                 "decryptToHost",
