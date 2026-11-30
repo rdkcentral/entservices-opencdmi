@@ -40,8 +40,9 @@ Create or edit the configuration file on your device:
 
 **File location:** `/opt/rdk_adapter_logging.conf`
 
-Set `RDK_ADAPTER_LOGGING_CONF` to use a configuration file at a different path.
-The environment variable is read during logger initialization.
+Alternatively (e.g. in containers where the file is not accessible), set `RDK_ADAPTER_LOGGING_LEVEL` to a level
+name or number (`ERROR`/`1`, `WARNING`/`2`, `DEBUG`/`3`, `INFO`/`4`). It takes precedence over the file and is read
+during logger initialization.
 
 #### Option 1: Set using string names
 
@@ -92,13 +93,13 @@ If you need to enable/change logging at runtime without restarting:
 #include "helpers/OpenCDMLogger.h"
 
 // Enable DEBUG logs
-OpenCDM::Logging::SetLogLevel(OpenCDM::Logging::DEBUG);  // or SetLogLevel(3)
+OpenCDMLogging::Logging::SetLogLevel(OpenCDMLogging::Logging::DEBUG);  // or SetLogLevel(3)
 
 // Enable WARNING logs (default)
-OpenCDM::Logging::SetLogLevel(OpenCDM::Logging::WARNING);  // or SetLogLevel(2)
+OpenCDMLogging::Logging::SetLogLevel(OpenCDMLogging::Logging::WARNING);  // or SetLogLevel(2)
 
 // Get current log level
-int currentLevel = OpenCDM::Logging::GetLogLevel();
+int currentLevel = OpenCDMLogging::Logging::GetLogLevel();
 ```
 
 ### Enabling Warning and Debug Together

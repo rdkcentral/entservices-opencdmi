@@ -1047,6 +1047,7 @@ public:
     uint32_t SessionIdExt() const
     {
         if (_sessionExt == nullptr) {
+            TRACE_L1("SessionIdExt() only works on Exchange::ISessionExt implementations.");
             return OpenCDMError::ERROR_INVALID_SESSION;
         }
         return _sessionExt->SessionIdExt();
@@ -1056,6 +1057,7 @@ public:
         uint32_t drmHeaderLength)
     {
         if (_sessionExt == nullptr) {
+            TRACE_L1("SetDrmHeader() only works on Exchange::ISessionExt implementations.");
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->SetDrmHeader(drmHeader, drmHeaderLength);
@@ -1066,6 +1068,7 @@ public:
         uint32_t isLDL)
     {
         if (_sessionExt == nullptr) {
+            TRACE_L1("GetChallengeDataExt() only works on Exchange::ISessionExt implementations.");
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->GetChallengeDataExt(challenge, challengeSize, isLDL);
@@ -1074,6 +1077,7 @@ public:
     Exchange::OCDM_RESULT CancelChallengeDataExt()
     {
         if (_sessionExt == nullptr) {
+            TRACE_L1("CancelChallengeDataExt() only works on Exchange::ISessionExt implementations.");
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->CancelChallengeDataExt();
@@ -1084,6 +1088,7 @@ public:
         uint8_t* secureStopId)
     {
         if (_sessionExt == nullptr) {
+            TRACE_L1("StoreLicenseData() only works on Exchange::ISessionExt implementations.");
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->StoreLicenseData(licenseData, licenseDataSize,
@@ -1093,6 +1098,7 @@ public:
     Exchange::OCDM_RESULT SelectKeyId(const uint8_t keyLength, const uint8_t keyId[])
     {
         if (_sessionExt == nullptr) {
+            TRACE_L1("SelectKeyId() only works on Exchange::ISessionExt implementations.");
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->SelectKeyId(keyLength, keyId);
@@ -1101,6 +1107,7 @@ public:
     Exchange::OCDM_RESULT CleanDecryptContext()
     {
         if (_sessionExt == nullptr) {
+            TRACE_L1("CleanDecryptContext() only works on Exchange::ISessionExt implementations.");
             return Exchange::OCDM_S_FALSE;
         }
         return _sessionExt->CleanDecryptContext();

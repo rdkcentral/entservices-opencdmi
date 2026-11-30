@@ -9,66 +9,64 @@
 #include <mutex>
 #include <cstdarg>
 
-namespace OpenCDM {
+namespace OpenCDMLogging {
 namespace Logging {
 namespace {
 
-// Default configuration file path - can be overridden via RDK_ADAPTER_LOGGING_CONF environment variable
+// Fixed configuration file path; the level can also be set via RDK_ADAPTER_LOGGING_LEVEL environment variable
 const char kDefaultConfigPath[] = "/opt/rdk_adapter_logging.conf";
-
-static const char* GetConfigPath()
-{
-    static const char* cached_path = nullptr;
-    if (cached_path == nullptr) {
-        const char* env_path = std::getenv("RDK_ADAPTER_LOGGING_CONF");
-        cached_path = (env_path != nullptr) ? env_path : kDefaultConfigPath;
-    }
-    return cached_path;
-}
 
 const int kDefaultLevel = Logging::WARNING;  // Default: WARNING (L2) and ERROR (L1) only
 std::once_flag gInitialization;
 std::mutex gOutputMutex;
 std::atomic<int> gLogLevel{kDefaultLevel};
 
+bool ParseLevel(const char* text)
+{
+    while (std::isspace(static_cast<unsigned char>(*text)) != 0) {
+        ++text;
+    }
+    if (std::strncmp(text, "level=", 6) == 0) {
+        text += 6;
+    }
+
+    char value[16];
+    std::strncpy(value, text, sizeof(value) - 1);
+    value[sizeof(value) - 1] = '\0';
+    char* end = value + std::strlen(value);
+    while ((end > value) && (std::isspace(static_cast<unsigned char>(end[-1])) != 0)) {
+        *--end = '\0';
+    }
+
+    if ((std::strcmp(value, "ERROR") == 0) || (std::strcmp(value, "error") == 0) || (std::strcmp(value, "1") == 0)) {
+        gLogLevel = Logging::ERROR;
+    } else if ((std::strcmp(value, "WARNING") == 0) || (std::strcmp(value, "warning") == 0) || (std::strcmp(value, "2") == 0)) {
+        gLogLevel = Logging::WARNING;
+    } else if ((std::strcmp(value, "DEBUG") == 0) || (std::strcmp(value, "debug") == 0) || (std::strcmp(value, "3") == 0)) {
+        gLogLevel = Logging::DEBUG;
+    } else if ((std::strcmp(value, "INFO") == 0) || (std::strcmp(value, "info") == 0) || (std::strcmp(value, "4") == 0)) {
+        gLogLevel = Logging::INFO;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 void LoadConfiguration()
 {
-    const char* config_path = GetConfigPath();
-    FILE* config = std::fopen(config_path, "r");
+    const char* env_level = std::getenv("RDK_ADAPTER_LOGGING_LEVEL");
+    if ((env_level != nullptr) && ParseLevel(env_level)) {
+        return;
+    }
+
+    FILE* config = std::fopen(kDefaultConfigPath, "r");
     if (config == nullptr) {
         return;
     }
 
     char line[128];
     while (std::fgets(line, sizeof(line), config) != nullptr) {
-        char* value = line;
-        while (std::isspace(static_cast<unsigned char>(*value)) != 0) {
-            ++value;
-        }
-
-        if (std::strncmp(value, "level=", 6) == 0) {
-            value += 6;
-        }
-
-        char* end = value + std::strlen(value);
-        while ((end > value) && (std::isspace(static_cast<unsigned char>(end[-1])) != 0)) {
-            *--end = '\0';
-        }
-
-        if ((std::strcmp(value, "ERROR") == 0) || (std::strcmp(value, "error") == 0) || (std::strcmp(value, "1") == 0)) {
-            gLogLevel = Logging::ERROR;
-            break;
-        }
-        if ((std::strcmp(value, "WARNING") == 0) || (std::strcmp(value, "warning") == 0) || (std::strcmp(value, "2") == 0)) {
-            gLogLevel = Logging::WARNING;
-            break;
-        }
-        if ((std::strcmp(value, "DEBUG") == 0) || (std::strcmp(value, "debug") == 0) || (std::strcmp(value, "3") == 0)) {
-            gLogLevel = Logging::DEBUG;
-            break;
-        }
-        if ((std::strcmp(value, "INFO") == 0) || (std::strcmp(value, "info") == 0) || (std::strcmp(value, "4") == 0)) {
-            gLogLevel = Logging::INFO;
+        if (ParseLevel(line)) {
             break;
         }
     }
@@ -148,4 +146,4 @@ int GetLogLevel()
 }
 
 } // namespace Logging
-} // namespace OpenCDM
+} // namespace OpenCDMLogging

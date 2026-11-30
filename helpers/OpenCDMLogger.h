@@ -9,7 +9,7 @@
 #define OPENCDM_LOGGER_API __attribute__((visibility("default")))
 #endif
 
-namespace OpenCDM {
+namespace OpenCDMLogging {
 namespace Logging {
 
 enum LogLevel {
@@ -36,7 +36,7 @@ OPENCDM_LOGGER_API void SetLogLevel(const int level);
 OPENCDM_LOGGER_API int GetLogLevel();
 
 } // namespace Logging
-} // namespace OpenCDM
+} // namespace OpenCDMLogging
 
 #ifdef TRACE_L1
 #undef TRACE_L1
@@ -52,9 +52,9 @@ OPENCDM_LOGGER_API int GetLogLevel();
 #endif
 
 // Log levels: L1=ERROR, L2=WARNING, L3=DEBUG, L4=INFO
-#define TRACE_L1(...) ::OpenCDM::Logging::Write(::OpenCDM::Logging::ERROR, __VA_ARGS__)
-#define TRACE_L2(...) ::OpenCDM::Logging::Write(::OpenCDM::Logging::WARNING, __VA_ARGS__)
-#define TRACE_L3(...) ::OpenCDM::Logging::Write(::OpenCDM::Logging::DEBUG, __VA_ARGS__)
-#define TRACE_L4(...) ::OpenCDM::Logging::Write(::OpenCDM::Logging::INFO, __VA_ARGS__)
+#define TRACE_L1(...) ::OpenCDMLogging::Logging::Write(::OpenCDMLogging::Logging::ERROR, __VA_ARGS__)
+#define TRACE_L2(...) ::OpenCDMLogging::Logging::Write(::OpenCDMLogging::Logging::WARNING, __VA_ARGS__)
+#define TRACE_L3(...) ::OpenCDMLogging::Logging::Write(::OpenCDMLogging::Logging::DEBUG, __VA_ARGS__)
+#define TRACE_L4(...) ::OpenCDMLogging::Logging::Write(::OpenCDMLogging::Logging::INFO, __VA_ARGS__)
 
 #endif // OPENCDM_LOGGER_H
