@@ -52,10 +52,22 @@ bool ParseLevel(const char* text)
     return true;
 }
 
+void WarnIfVerboseLoggingEnabled(const char* source)
+{
+    const int level = gLogLevel.load();
+    if (level >= Logging::DEBUG) {
+        const char* levelName = (level == Logging::DEBUG) ? "DEBUG" : "INFO";
+        std::fprintf(stderr, "[OpenCDM][warn] %s logging enabled via %s; this may generate a high volume of logs.\n",
+            levelName, source);
+        std::fflush(stderr);
+    }
+}
+
 void LoadConfiguration()
 {
     const char* env_level = std::getenv("RDK_ADAPTER_LOGGING_LEVEL");
     if ((env_level != nullptr) && ParseLevel(env_level)) {
+        WarnIfVerboseLoggingEnabled("RDK_ADAPTER_LOGGING_LEVEL environment variable");
         return;
     }
 
@@ -72,6 +84,7 @@ void LoadConfiguration()
     }
 
     std::fclose(config);
+    WarnIfVerboseLoggingEnabled(kDefaultConfigPath);
 }
 
 } // namespace
