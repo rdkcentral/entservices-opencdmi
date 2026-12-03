@@ -96,7 +96,7 @@ TEST_F(AdapterRdkTest, DecryptNullKeyIdBufferTakesDirectDecryptPath)
                   kFakeSession, nullptr, nullptr, 0, nullptr, nullptr, 0));
 }
 
-TEST_F(AdapterRdkTest, DecryptWithUsableKeyStatusSucceeds)
+TEST_F(AdapterRdkTest, DecryptSuccessSkipsUsableKeyStatus)
 {
     g_gstBufferMapSucceeds  = true;
     g_mockKeyIdSize         = 16;
@@ -108,10 +108,10 @@ TEST_F(AdapterRdkTest, DecryptWithUsableKeyStatusSucceeds)
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
     EXPECT_EQ(1, g_decryptOnceCalls);
-    EXPECT_EQ(1, g_keyStatusCalls);
+    EXPECT_EQ(0, g_keyStatusCalls);
 }
 
-TEST_F(AdapterRdkTest, DecryptWithStatusPendingIsConsideredUsable)
+TEST_F(AdapterRdkTest, DecryptSuccessSkipsPendingKeyStatus)
 {
     g_gstBufferMapSucceeds  = true;
     g_mockKeyIdSize         = 16;
@@ -123,10 +123,10 @@ TEST_F(AdapterRdkTest, DecryptWithStatusPendingIsConsideredUsable)
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
     EXPECT_EQ(1, g_decryptOnceCalls);
-    EXPECT_EQ(1, g_keyStatusCalls);
+    EXPECT_EQ(0, g_keyStatusCalls);
 }
 
-TEST_F(AdapterRdkTest, DecryptWithOutputDownscaledIsConsideredUsable)
+TEST_F(AdapterRdkTest, DecryptSuccessSkipsOutputDownscaledKeyStatus)
 {
     g_gstBufferMapSucceeds  = true;
     g_mockKeyIdSize         = 16;
@@ -137,83 +137,101 @@ TEST_F(AdapterRdkTest, DecryptWithOutputDownscaledIsConsideredUsable)
     EXPECT_EQ(ERROR_NONE,
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
+    EXPECT_EQ(1, g_decryptOnceCalls);
+    EXPECT_EQ(0, g_keyStatusCalls);
 }
 
-TEST_F(AdapterRdkTest, DecryptWithReleasedStatusAbortsImmediately)
+TEST_F(AdapterRdkTest, DecryptFailureWithReleasedStatusDoesNotRetry)
 {
     g_gstBufferMapSucceeds = true;
     g_mockKeyIdSize        = 16;
-    g_keyStatusSequence    = { Released };  // non-usable, non-restricted → ERROR_FAIL
-
-    GstBuffer keyIdBuf;
-    EXPECT_EQ(ERROR_FAIL,
-              opencdm_gstreamer_session_decrypt(
-                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
-}
-
-TEST_F(AdapterRdkTest, DecryptWithExpiredStatusAbortsImmediately)
-{
-    g_gstBufferMapSucceeds = true;
-    g_mockKeyIdSize        = 16;
-    g_keyStatusSequence    = { Expired };
-
-    GstBuffer keyIdBuf;
-    EXPECT_EQ(ERROR_FAIL,
-              opencdm_gstreamer_session_decrypt(
-                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
-}
-
-TEST_F(AdapterRdkTest, DecryptWithInternalErrorStatusAbortsImmediately)
-{
-    g_gstBufferMapSucceeds = true;
-    g_mockKeyIdSize        = 16;
-    g_keyStatusSequence    = { InternalError };
-
-    GstBuffer keyIdBuf;
-    EXPECT_EQ(ERROR_FAIL,
-              opencdm_gstreamer_session_decrypt(
-                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
-}
-
-// OutputRestricted causes a 250 ms sleep before the next retry
-TEST_F(AdapterRdkTest, DecryptWithOutputRestrictedThenUsableRetriesAndSucceeds)
-{
-    g_gstBufferMapSucceeds  = true;
-    g_mockKeyIdSize         = 16;
-    // First status call → OutputRestricted (sleep 250 ms), second → Usable
-    g_keyStatusSequence     = { OutputRestricted, Usable };
-    g_mockDecryptOnceResult = ERROR_NONE;
-
-    GstBuffer keyIdBuf;
-    EXPECT_EQ(ERROR_NONE,
-              opencdm_gstreamer_session_decrypt(
-                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
-}
-
-TEST_F(AdapterRdkTest, DecryptOnceFail_PostStatusNotRestricted_ReturnsLastError)
-{
-    g_gstBufferMapSucceeds  = true;
-    g_mockKeyIdSize         = 16;
-    // preDecrypt = Usable, decryptOnce fails, postDecrypt = Usable (not restricted)
-    g_keyStatusSequence     = { Usable, Usable };
+    g_keyStatusSequence    = { Released };
     g_mockDecryptOnceResult = ERROR_FAIL;
 
     GstBuffer keyIdBuf;
     EXPECT_EQ(ERROR_FAIL,
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
+    EXPECT_EQ(1, g_decryptOnceCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
 }
 
-TEST_F(AdapterRdkTest, DecryptWithHwErrorStatusAbortsImmediately)
+TEST_F(AdapterRdkTest, DecryptFailureWithExpiredStatusDoesNotRetry)
 {
     g_gstBufferMapSucceeds = true;
     g_mockKeyIdSize        = 16;
-    g_keyStatusSequence    = { HWError };
+    g_keyStatusSequence    = { Expired };
+    g_mockDecryptOnceResult = ERROR_FAIL;
 
     GstBuffer keyIdBuf;
     EXPECT_EQ(ERROR_FAIL,
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
+    EXPECT_EQ(1, g_decryptOnceCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
+}
+
+TEST_F(AdapterRdkTest, DecryptFailureWithInternalErrorStatusDoesNotRetry)
+{
+    g_gstBufferMapSucceeds = true;
+    g_mockKeyIdSize        = 16;
+    g_keyStatusSequence    = { InternalError };
+    g_mockDecryptOnceResult = ERROR_FAIL;
+
+    GstBuffer keyIdBuf;
+    EXPECT_EQ(ERROR_FAIL,
+              opencdm_gstreamer_session_decrypt(
+                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
+    EXPECT_EQ(1, g_decryptOnceCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
+}
+
+TEST_F(AdapterRdkTest, DecryptWithOutputRestrictedStatusRetriesAndSucceeds)
+{
+    g_gstBufferMapSucceeds  = true;
+    g_mockKeyIdSize         = 16;
+    g_keyStatusSequence     = { OutputRestricted };
+    g_mockDecryptOnceResults = { ERROR_FAIL, ERROR_NONE };
+
+    GstBuffer keyIdBuf;
+    const auto started = std::chrono::steady_clock::now();
+    EXPECT_EQ(ERROR_NONE,
+              opencdm_gstreamer_session_decrypt(
+                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
+    EXPECT_GE(std::chrono::steady_clock::now() - started,
+              std::chrono::milliseconds(250));
+    EXPECT_EQ(2, g_decryptOnceCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
+}
+
+TEST_F(AdapterRdkTest, DecryptOnceFail_PostStatusNotRestricted_ReturnsLastError)
+{
+    g_gstBufferMapSucceeds  = true;
+    g_mockKeyIdSize         = 16;
+    g_keyStatusSequence     = { Usable };
+    g_mockDecryptOnceResult = ERROR_FAIL;
+
+    GstBuffer keyIdBuf;
+    EXPECT_EQ(ERROR_FAIL,
+              opencdm_gstreamer_session_decrypt(
+                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
+    EXPECT_EQ(1, g_decryptOnceCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
+}
+
+TEST_F(AdapterRdkTest, DecryptFailureWithHwErrorStatusDoesNotRetry)
+{
+    g_gstBufferMapSucceeds = true;
+    g_mockKeyIdSize        = 16;
+    g_keyStatusSequence    = { HWError };
+    g_mockDecryptOnceResult = ERROR_FAIL;
+
+    GstBuffer keyIdBuf;
+    EXPECT_EQ(ERROR_FAIL,
+              opencdm_gstreamer_session_decrypt(
+                  kFakeSession, nullptr, nullptr, 0, nullptr, &keyIdBuf, 0));
+    EXPECT_EQ(1, g_decryptOnceCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
 }
 
 // ── opencdm_gstreamer_session_decrypt_buffer ─────────────────────────────────
@@ -273,18 +291,19 @@ TEST_F(AdapterRdkTest, DecryptEmptyMappedKeyIdSkipsStatusAndUnmaps)
     EXPECT_EQ(1, g_bufferUnmapCalls);
 }
 
-TEST_F(AdapterRdkTest, DecryptHdcp22RestrictionThenUsableAttemptsOnlyOnce)
+TEST_F(AdapterRdkTest, DecryptSuccessSkipsHdcp22RestrictedKeyStatus)
 {
     g_gstBufferMapSucceeds = true;
     g_mockKeyIdSize = 16;
-    g_keyStatusSequence = { OutputRestrictedHDCP22, Usable };
+    g_keyStatusSequence = { OutputRestrictedHDCP22 };
+    g_mockDecryptOnceResult = ERROR_NONE;
     GstBuffer keyId {};
 
     EXPECT_EQ(ERROR_NONE,
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyId, 0));
     EXPECT_EQ(1, g_decryptOnceCalls);
-    EXPECT_EQ(2, g_keyStatusCalls);
+    EXPECT_EQ(0, g_keyStatusCalls);
     EXPECT_EQ(1, g_bufferMapCalls);
     EXPECT_EQ(1, g_bufferUnmapCalls);
 }
@@ -293,7 +312,7 @@ TEST_F(AdapterRdkTest, DecryptFailedAttemptThenRestrictedStatusRetriesAndSucceed
 {
     g_gstBufferMapSucceeds = true;
     g_mockKeyIdSize = 16;
-    g_keyStatusSequence = { Usable, OutputRestricted, Usable };
+    g_keyStatusSequence = { OutputRestricted };
     g_mockDecryptOnceResults = { ERROR_FAIL, ERROR_NONE };
     GstBuffer keyId {};
 
@@ -301,7 +320,7 @@ TEST_F(AdapterRdkTest, DecryptFailedAttemptThenRestrictedStatusRetriesAndSucceed
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyId, 0));
     EXPECT_EQ(2, g_decryptOnceCalls);
-    EXPECT_EQ(3, g_keyStatusCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
     EXPECT_EQ(1, g_bufferMapCalls);
     EXPECT_EQ(1, g_bufferUnmapCalls);
 }
@@ -310,7 +329,7 @@ TEST_F(AdapterRdkTest, DecryptFailedAttemptWithoutRestrictionPreservesExactError
 {
     g_gstBufferMapSucceeds = true;
     g_mockKeyIdSize = 16;
-    g_keyStatusSequence = { Usable, Usable };
+    g_keyStatusSequence = { Usable };
     g_mockDecryptOnceResult = ERROR_KEYSYSTEM_NOT_SUPPORTED;
     GstBuffer keyId {};
 
@@ -318,7 +337,7 @@ TEST_F(AdapterRdkTest, DecryptFailedAttemptWithoutRestrictionPreservesExactError
               opencdm_gstreamer_session_decrypt(
                   kFakeSession, nullptr, nullptr, 0, nullptr, &keyId, 0));
     EXPECT_EQ(1, g_decryptOnceCalls);
-    EXPECT_EQ(2, g_keyStatusCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
 }
 
 TEST_F(AdapterRdkTest, DecryptPermanentRestrictionStopsAtSixSecondBudget)
@@ -326,6 +345,7 @@ TEST_F(AdapterRdkTest, DecryptPermanentRestrictionStopsAtSixSecondBudget)
     g_gstBufferMapSucceeds = true;
     g_mockKeyIdSize = 16;
     g_keyStatusSequence = { OutputRestricted };
+    g_mockDecryptOnceResult = ERROR_FAIL;
     GstBuffer keyId {};
     const auto started = std::chrono::steady_clock::now();
 
@@ -336,8 +356,8 @@ TEST_F(AdapterRdkTest, DecryptPermanentRestrictionStopsAtSixSecondBudget)
 
     EXPECT_GE(elapsed, std::chrono::seconds(6));
     EXPECT_LT(elapsed, std::chrono::seconds(9));
-    EXPECT_EQ(0, g_decryptOnceCalls);
-    EXPECT_GT(g_keyStatusCalls, 0);
+    EXPECT_GT(g_decryptOnceCalls, 1);
+    EXPECT_EQ(g_decryptOnceCalls, g_keyStatusCalls);
     EXPECT_LE(g_keyStatusCalls, 24);
 }
 
@@ -345,7 +365,7 @@ TEST_F(AdapterRdkTest, DecryptRestrictionAfterFailureTimesOutWithOriginalError)
 {
     g_gstBufferMapSucceeds = true;
     g_mockKeyIdSize = 16;
-    g_keyStatusSequence = { Usable, OutputRestrictedHDCP22 };
+    g_keyStatusSequence = { OutputRestrictedHDCP22 };
     g_mockDecryptOnceResult = ERROR_KEYSYSTEM_NOT_SUPPORTED;
     GstBuffer keyId {};
     const auto started = std::chrono::steady_clock::now();
@@ -357,8 +377,9 @@ TEST_F(AdapterRdkTest, DecryptRestrictionAfterFailureTimesOutWithOriginalError)
 
     EXPECT_GE(elapsed, std::chrono::seconds(6));
     EXPECT_LT(elapsed, std::chrono::seconds(9));
-    EXPECT_EQ(1, g_decryptOnceCalls);
-    EXPECT_LE(g_keyStatusCalls, 25);
+    EXPECT_GT(g_decryptOnceCalls, 1);
+    EXPECT_EQ(g_decryptOnceCalls, g_keyStatusCalls);
+    EXPECT_LE(g_keyStatusCalls, 24);
 }
 
 TEST_F(AdapterRdkTest, DecryptBufferMissingKidValueDoesNotQueryStatus)
@@ -394,14 +415,14 @@ TEST_F(AdapterRdkTest, DecryptBufferProtectionMetaDrivesRetryAfterFailure)
 {
     GstBuffer buffer {};
     SetProtectionMeta(&buffer);
-    g_keyStatusSequence = { Usable, OutputRestricted, Usable };
+    g_keyStatusSequence = { OutputRestricted };
     g_mockDecryptOnceResults = { ERROR_FAIL, ERROR_NONE };
 
     EXPECT_EQ(ERROR_NONE,
               opencdm_gstreamer_session_decrypt_buffer(
                   kFakeSession, &buffer, nullptr));
     EXPECT_EQ(2, g_decryptOnceCalls);
-    EXPECT_EQ(3, g_keyStatusCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
     EXPECT_EQ(1, g_bufferMapCalls);
     EXPECT_EQ(1, g_bufferUnmapCalls);
 }
@@ -469,14 +490,14 @@ TEST_F(AdapterRdkTest, MultiDecryptFindsKidInSecondBufferAndRetriesWholeBatch)
     GstBuffer first {}, second {};
     GstBuffer* buffers[] = { &first, &second };
     SetProtectionMeta(&second);
-    g_keyStatusSequence = { Usable, OutputRestrictedHDCP22, Usable };
+    g_keyStatusSequence = { OutputRestrictedHDCP22 };
     g_mockDecryptOnceResults = { ERROR_FAIL, ERROR_NONE };
 
     EXPECT_EQ(ERROR_NONE,
               opencdm_gstreamer_session_decrypt_buffer_multi(
                   kFakeSession, buffers, 2, nullptr));
     EXPECT_EQ(2, g_multiDecryptCalls);
-    EXPECT_EQ(3, g_keyStatusCalls);
+    EXPECT_EQ(1, g_keyStatusCalls);
     EXPECT_EQ(1, g_bufferMapCalls);
     EXPECT_EQ(1, g_bufferUnmapCalls);
     EXPECT_EQ(buffers, g_lastMultiBuffers);
