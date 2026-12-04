@@ -401,8 +401,11 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_once(struct OpenCDMSession
             if (!gst_structure_get_uint(protectionMeta->info, "initWithLast15", &InitWithLast15)) {
                 TRACE_L3("opencdm_gstreamer_session_decrypt_buffer: Missing initWithLast15 value.");
             }
-            if (InitWithLast15 == 1) {
-                swapIVBytes(mappedIV,mappedIVSize);
+
+            std::vector<uint8_t> ivCopy;
+            if (InitWithLast15 == 1 && mappedIVSize > 0) {
+                ivCopy.assign(mappedIV, mappedIV + mappedIVSize);
+                swapIVBytes(ivCopy.data(), mappedIVSize);
             }
 
             //Get Key ID
@@ -552,7 +555,7 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_once(struct OpenCDMSession
             sampleInfo.scheme = encScheme;
             sampleInfo.pattern.clear_blocks = pattern.clear_blocks;
             sampleInfo.pattern.encrypted_blocks = pattern.encrypted_blocks;
-            sampleInfo.iv = mappedIV;
+            sampleInfo.iv = ivCopy.empty() ? mappedIV : ivCopy.data();
             sampleInfo.ivLength = mappedIVSize;
             sampleInfo.keyId = mappedKeyID;
             sampleInfo.keyIdLength = mappedKeyIDSize;
