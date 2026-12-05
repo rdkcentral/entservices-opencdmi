@@ -317,6 +317,25 @@ TEST(PluginCoverageL1Tests, OcdmJsonContainersDeletedThroughBase)
     EXPECT_NE(nullptr, data);
 }
 
+TEST(PluginCoverageL1Tests, PluginModuleMetadataIsAvailable)
+{
+    EXPECT_NE(nullptr, WPEFramework::Core::System::ModuleBuildRef());
+    static_cast<void>(WPEFramework::Core::System::ModuleServiceMetadata());
+}
+
+class FakeRemoteConnection : public RPC::IRemoteConnection {
+public:
+    uint32_t AddRef() const override { return Core::ERROR_NONE; }
+    uint32_t Release() const override { return Core::ERROR_NONE; }
+    void* QueryInterface(const uint32_t) override { return nullptr; }
+    uint32_t Id() const override { return 99; }
+    uint32_t RemoteId() const override { return 0; }
+    void* Acquire(const uint32_t, const string&, const uint32_t, const uint32_t) override { return nullptr; }
+    void Terminate() override {}
+    uint32_t Launch() override { return Core::ERROR_NONE; }
+    void PostMortem() override {}
+};
+
 class OcdmLifecycle : public ::testing::Test {
 protected:
     void SetUp() override
@@ -350,6 +369,11 @@ TEST_F(OcdmLifecycle, InitializeWithoutImplementationFailsAndCleansUp)
     sink->Activated(nullptr);
     void* same = sink->QueryInterface(RPC::IRemoteConnection::INotification::ID);
     EXPECT_EQ(static_cast<void*>(sink), same);
+
+    // A connection that is not the plugin's own must not deactivate the plugin.
+    FakeRemoteConnection other;
+    EXPECT_CALL(service, Submit(::testing::_, ::testing::_)).Times(0);
+    sink->Deactivated(&other);
 }
 
 TEST_F(OcdmLifecycle, InitializeWithoutRemoteConnectionDeinitializesImplementation)
