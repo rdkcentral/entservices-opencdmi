@@ -779,7 +779,8 @@ TEST(ClientOpenCdmCoreApiL1Tests, DisposeCanBeCalled)
     EXPECT_EXIT(
         {
             opencdm_dispose();
-            std::_Exit(0);
+            // A normal exit runs the remaining static destructors after Dispose().
+            std::exit(0);
         },
         ::testing::ExitedWithCode(0), "");
 }
@@ -1108,6 +1109,135 @@ TEST(ClientOpenCdmCoreApiL1Tests, ConstructSessionForwardsMaximumUint16InitData)
         EXPECT_EQ(ERROR_NONE, opencdm_destruct_session(session));
     }
     EXPECT_TRUE(fakeSession.revokeCalled);
+}
+
+// Drop the references OpenCDMSession took on the accessor-created session before replacing it.
+void DropCreatedSession(OpenCDMSession* session)
+{
+    if (session->_sessionExt != nullptr) {
+        session->_sessionExt->Release();
+        session->_sessionExt = nullptr;
+    }
+    if (session->_session != nullptr) {
+        session->_session->Release();
+        session->_session = nullptr;
+    }
+}
+
+// Release the reference FakeOpenCDMAccessor keeps on the session it created.
+void ReleaseAccessorSession(FakeOpenCDMAccessor& accessor)
+{
+    if (accessor.sessionToCreate != nullptr) {
+        accessor.sessionToCreate->Release();
+        accessor.sessionToCreate = nullptr;
+    }
+}
+
+class FakeBufferlessSession : public FakeCoreSession {
+public:
+    Exchange::OCDM_RESULT CreateSessionBuffer(std::string& bufferID) override
+    {
+        ++bufferRequests;
+        bufferID.clear();
+        return Exchange::OCDM_RESULT::OCDM_INVALID_DECRYPT_BUFFER;
+    }
+    int bufferRequests = 0;
+};
+
+TEST(ClientOpenCdmCoreApiL1Tests, DecryptWithoutSessionBufferReturnsInvalidBuffer)
+{
+    ScopedFakeAccessor scoped;
+    auto* fakeSession = new FakeBufferlessSession();
+    OpenCDMSystem system("com.widevine.alpha", "meta");
+    auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
+                                       Temporary, nullptr, nullptr);
+    DropCreatedSession(session);
+    session->_session = fakeSession;
+
+    uint8_t data[4] = {1, 2, 3, 4};
+    EXPECT_EQ(static_cast<uint32_t>(ERROR_INVALID_DECRYPT_BUFFER),
+              session->Decrypt(data, sizeof(data), nullptr, 0, nullptr));
+#ifdef ENABLE_MULTI_DECRYPT
+    EXPECT_EQ(static_cast<uint32_t>(ERROR_INVALID_DECRYPT_BUFFER),
+              session->DecryptMulti(data, sizeof(data), nullptr, 0, nullptr));
+    const int expectedRequests = 3;
+#else
+    const int expectedRequests = 2;
+#endif
+    EXPECT_EQ(static_cast<uint32_t>(ERROR_INVALID_DECRYPT_BUFFER),
+              session->Decrypt_fps(1, 2, 3, 0, data, sizeof(data), nullptr, 0, nullptr, nullptr));
+    EXPECT_EQ(expectedRequests, fakeSession->bufferRequests);
+    EXPECT_TRUE(session->BufferId().empty());
+
+    session->_session = nullptr;
+    delete fakeSession;
+    session->Release();
+    ReleaseAccessorSession(scoped.accessor);
+}
+
+TEST(ClientOpenCdmCoreApiL1Tests, SessionStatusMapsEveryKeyStatus)
+{
+    ScopedFakeAccessor scoped;
+    OpenCDMSystem system("com.widevine.alpha", "meta");
+    auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
+                                       Temporary, nullptr, nullptr);
+    const uint8_t keyId[16] = {0x10};
+    const std::pair<Exchange::ISession::KeyStatus, KeyStatus> mapping[] = {
+        {Exchange::ISession::StatusPending, KeyStatus::StatusPending},
+        {Exchange::ISession::Usable, KeyStatus::Usable},
+        {Exchange::ISession::InternalError, KeyStatus::InternalError},
+        {Exchange::ISession::Released, KeyStatus::Released},
+        {Exchange::ISession::Expired, KeyStatus::Expired},
+        {Exchange::ISession::OutputRestricted, KeyStatus::OutputRestricted},
+        {Exchange::ISession::OutputRestrictedHDCP22, KeyStatus::OutputRestrictedHDCP22},
+        {Exchange::ISession::OutputDownscaled, KeyStatus::OutputDownscaled},
+        {Exchange::ISession::HWError, KeyStatus::HWError},
+    };
+
+    EXPECT_EQ(KeyStatus::StatusPending, opencdm_session_status(session, keyId, sizeof(keyId)));
+    session->_keyStatuses.clear();
+    session->_keyStatuses.emplace_back(keyId, static_cast<uint8_t>(sizeof(keyId)));
+    for (const auto& entry : mapping) {
+        session->_keyStatuses.back().Status(entry.first);
+        EXPECT_EQ(entry.second, opencdm_session_status(session, keyId, sizeof(keyId)));
+    }
+
+    delete session;
+    ReleaseAccessorSession(scoped.accessor);
+}
+
+TEST(ClientOpenCdmCoreApiL1Tests, GetSessionFindsSessionWithUsableKey)
+{
+    ScopedFakeAccessor scoped;
+    const uint8_t keyData[16] = {
+        0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8,
+        0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF0
+    };
+    OpenCDMSystem system("com.widevine.alpha", "meta");
+    auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
+                                       Temporary, nullptr, nullptr);
+    session->_sessionId = "lookup-session";
+    session->_keyStatuses.clear();
+    session->_keyStatuses.emplace_back(keyData, static_cast<uint8_t>(sizeof(keyData)));
+    session->_keyStatuses.back().Status(Exchange::ISession::Usable);
+    scoped.accessor.AddSession(session);
+
+    OpenCDMSession* found = opencdm_get_session(keyData, sizeof(keyData), 0);
+    EXPECT_EQ(session, found);
+    EXPECT_EQ(nullptr, opencdm_get_session(keyData, 4, 0));
+
+    scoped.accessor.RemoveSession("lookup-session");
+    if (found != nullptr) {
+        found->Release();
+    }
+    delete session;
+    ReleaseAccessorSession(scoped.accessor);
+}
+
+TEST(ClientOpenCdmCoreApiL1Tests, CoreModuleMetadataIsAvailable)
+{
+    EXPECT_NE(nullptr, WPEFramework::Core::System::ModuleBuildRef());
+    static_cast<void>(WPEFramework::Core::System::ModuleServiceMetadata());
 }
 
 } // namespace

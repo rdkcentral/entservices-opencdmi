@@ -32,6 +32,8 @@ set (TEST_SRC
     tests/ClientOpenCdmExtL1Tests.cpp
     tests/PluginOcdmJsonRpcInterfaceL1Tests.cpp
     tests/PluginCencParserL1Tests.cpp
+    tests/PluginCoverageL1Tests.cpp
+    tests/ClientAccessorCoverageL1Tests.cpp
     tests/mocks/ClientModule.cpp
     tests/mocks/FakeServerInterfacesCommon.cpp
     tests/mocks/FakeServerInterfacesStandaloneAccessor.cpp
@@ -132,6 +134,7 @@ target_link_directories(${PROJECT_NAME} PUBLIC ${CMAKE_INSTALL_PREFIX}/lib ${CMA
 target_link_libraries(${PROJECT_NAME}
     GTest::gtest_main
     GTest::gtest
+    GTest::gmock
     ${TEST_LIB})
 
 target_include_directories(${PROJECT_NAME}
@@ -142,6 +145,7 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks/devicesettings
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks/thunder
+        ${CMAKE_SOURCE_DIR}/../entservices-testframework/Tests/mocks/thunder
         ${CMAKE_SOURCE_DIR}/Thunder/Source/plugins
         )
 
