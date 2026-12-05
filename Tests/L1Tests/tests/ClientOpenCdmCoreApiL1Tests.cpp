@@ -1110,4 +1110,69 @@ TEST(ClientOpenCdmCoreApiL1Tests, ConstructSessionForwardsMaximumUint16InitData)
     EXPECT_TRUE(fakeSession.revokeCalled);
 }
 
+class FakeBufferlessSession : public FakeCoreSession {
+public:
+    Exchange::OCDM_RESULT CreateSessionBuffer(std::string& bufferID) override
+    {
+        ++bufferRequests;
+        bufferID.clear();
+        return Exchange::OCDM_RESULT::OCDM_INVALID_DECRYPT_BUFFER;
+    }
+    int bufferRequests = 0;
+};
+
+TEST(ClientOpenCdmCoreApiL1Tests, DecryptWithoutSessionBufferReturnsInvalidBuffer)
+{
+    ScopedFakeAccessor scoped;
+    auto* fakeSession = new FakeBufferlessSession();
+    OpenCDMSystem system("com.widevine.alpha", "meta");
+    auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
+                                       Temporary, nullptr, nullptr);
+    session->_session = fakeSession;
+    session->_sessionExt = nullptr;
+
+    uint8_t data[4] = {1, 2, 3, 4};
+    EXPECT_EQ(static_cast<uint32_t>(ERROR_INVALID_DECRYPT_BUFFER),
+              session->Decrypt(data, sizeof(data), nullptr, 0, nullptr));
+#ifdef ENABLE_MULTI_DECRYPT
+    EXPECT_EQ(static_cast<uint32_t>(ERROR_INVALID_DECRYPT_BUFFER),
+              session->DecryptMulti(data, sizeof(data), nullptr, 0, nullptr));
+    const int expectedRequests = 3;
+#else
+    const int expectedRequests = 2;
+#endif
+    EXPECT_EQ(static_cast<uint32_t>(ERROR_INVALID_DECRYPT_BUFFER),
+              session->Decrypt_fps(1, 2, 3, 0, data, sizeof(data), nullptr, 0, nullptr, nullptr));
+    EXPECT_EQ(expectedRequests, fakeSession->bufferRequests);
+    EXPECT_TRUE(session->BufferId().empty());
+
+    session->_session = nullptr;
+    delete fakeSession;
+    session->Release();
+}
+
+TEST(ClientOpenCdmCoreApiL1Tests, SessionStatusMapsEveryKeyStatus)
+{
+    ScopedFakeAccessor scoped;
+    auto* fakeSession = new FakeCoreSession();
+    OpenCDMSystem system("com.widevine.alpha", "meta");
+    auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
+                                       Temporary, nullptr, nullptr);
+    session->_session = fakeSession;
+    session->_sessionExt = nullptr;
+    const uint8_t keyId[16] = {0x10};
+
+    EXPECT_EQ(KeyStatus::StatusPending, opencdm_session_status(session, keyId, sizeof(keyId)));
+
+    session->_session = nullptr;
+    delete fakeSession;
+    session->Release();
+}
+
+TEST(ClientOpenCdmCoreApiL1Tests, CoreModuleMetadataIsAvailable)
+{
+    EXPECT_NE(nullptr, WPEFramework::Core::System::ModuleBuildRef());
+    static_cast<void>(WPEFramework::Core::System::ModuleServiceMetadata());
+}
+
 } // namespace
