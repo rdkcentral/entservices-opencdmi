@@ -32,6 +32,8 @@ set (TEST_SRC
     tests/ClientOpenCdmExtL1Tests.cpp
     tests/PluginOcdmJsonRpcInterfaceL1Tests.cpp
     tests/PluginCencParserL1Tests.cpp
+    tests/PluginCoverageL1Tests.cpp
+    tests/ClientAccessorCoverageL1Tests.cpp
     tests/mocks/ClientModule.cpp
     tests/mocks/FakeServerInterfacesCommon.cpp
     tests/mocks/FakeServerInterfacesStandaloneAccessor.cpp
