@@ -1,0 +1,280 @@
+/*
+ * If not stated otherwise in this file or this component's LICENSE file the
+ * following copyright and licenses apply:
+ *
+ * Copyright 2026 RDK Management
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "CENCParser.h"
+#include "OCDM.h"
+#include "OpenCDMLogger.h"
+#include "FakeServerInterfaces.h"
+
+namespace WPEFramework {
+namespace OCDM {
+    Exchange::IMemory* MemoryObserver(const RPC::IRemoteConnection* connection);
+}
+}
+
+using namespace WPEFramework;
+using WPEFramework::Plugin::CommonEncryptionData;
+
+namespace {
+
+// Read by the logger the first time it initialises; WARNING is the default level.
+const int kLoggingEnv = setenv("RDK_ADAPTER_LOGGING_LEVEL", " level=WARNING ", 0);
+
+std::vector<uint8_t> Utf16(const std::string& text)
+{
+    std::vector<uint8_t> out;
+    for (char c : text) {
+        out.push_back(static_cast<uint8_t>(c));
+        out.push_back(0);
+    }
+    return out;
+}
+
+void Varint(std::vector<uint8_t>& out, uint64_t value)
+{
+    do {
+        uint8_t byte = value & 0x7F;
+        value >>= 7;
+        out.push_back(static_cast<uint8_t>(byte | (value ? 0x80 : 0)));
+    } while (value != 0);
+}
+
+void Bytes(std::vector<uint8_t>& out, uint8_t field, const std::string& value)
+{
+    Varint(out, (field << 3) | 2);
+    Varint(out, value.size());
+    out.insert(out.end(), value.begin(), value.end());
+}
+
+std::vector<uint8_t> WidevinePssh(const std::vector<uint8_t>& payload)
+{
+    static const uint8_t header[] = {
+        0x70, 0x73, 0x73, 0x68, 0x00, 0x00, 0x00, 0x00,
+        0xed, 0xef, 0x8b, 0xa9, 0x79, 0xd6, 0x4a, 0xce,
+        0xa3, 0xc8, 0x27, 0xdc, 0xd5, 0x1d, 0x21, 0xed };
+    std::vector<uint8_t> box;
+    const uint32_t size = 4 + sizeof(header) + 4 + payload.size();
+    box.push_back(static_cast<uint8_t>(size >> 24));
+    box.push_back(static_cast<uint8_t>(size >> 16));
+    box.push_back(static_cast<uint8_t>(size >> 8));
+    box.push_back(static_cast<uint8_t>(size));
+    box.insert(box.end(), header, header + sizeof(header));
+    box.push_back(0);
+    box.push_back(0);
+    box.push_back(static_cast<uint8_t>(payload.size() >> 8));
+    box.push_back(static_cast<uint8_t>(payload.size()));
+    box.insert(box.end(), payload.begin(), payload.end());
+    return box;
+}
+
+TEST(PluginCoverageL1Tests, LoggerHonoursEnvironmentAndSetLogLevel)
+{
+    ASSERT_EQ(0, kLoggingEnv);
+    const int original = OpenCDMLogging::Logging::GetLogLevel();
+    EXPECT_EQ(OpenCDMLogging::Logging::WARNING, original);
+
+    OpenCDMLogging::Logging::SetLogLevel(OpenCDMLogging::Logging::ERROR);
+    EXPECT_EQ(OpenCDMLogging::Logging::ERROR, OpenCDMLogging::Logging::GetLogLevel());
+    OpenCDMLogging::Logging::SetLogLevel(OpenCDMLogging::Logging::DEBUG);
+    EXPECT_EQ(OpenCDMLogging::Logging::DEBUG, OpenCDMLogging::Logging::GetLogLevel());
+    OpenCDMLogging::Logging::SetLogLevel(OpenCDMLogging::Logging::INFO);
+    EXPECT_EQ(OpenCDMLogging::Logging::INFO, OpenCDMLogging::Logging::GetLogLevel());
+    OpenCDMLogging::Logging::SetLogLevel(99);
+    EXPECT_EQ(OpenCDMLogging::Logging::INFO, OpenCDMLogging::Logging::GetLogLevel());
+
+    OpenCDMLogging::Logging::SetLogLevel(original);
+    EXPECT_EQ(original, OpenCDMLogging::Logging::GetLogLevel());
+}
+
+TEST(PluginCoverageL1Tests, WidevinePsshWithAllFieldsAddsEachKeyId)
+{
+    const std::string kid1(16, '\x11');
+    const std::string kid2(16, '\x22');
+    std::vector<uint8_t> pb;
+    Varint(pb, (1 << 3) | 0); Varint(pb, 1);       // algorithm AES_CTR
+    Bytes(pb, 2, kid1);
+    Bytes(pb, 2, kid2);
+    Bytes(pb, 3, "widevine_test");
+    Bytes(pb, 4, "content");
+    Bytes(pb, 5, "SD");
+    Bytes(pb, 6, "policy");
+    Varint(pb, (7 << 3) | 0); Varint(pb, 300);
+    Bytes(pb, 8, "grouped");
+    Varint(pb, (9 << 3) | 0); Varint(pb, 0x63656e63);
+    Varint(pb, (10 << 3) | 0); Varint(pb, 10);
+    // Unknown fields of every supported wire type must be skipped.
+    Varint(pb, (20 << 3) | 0); Varint(pb, 5);
+    Varint(pb, (21 << 3) | 1); pb.insert(pb.end(), 8, 0xAB);
+    Varint(pb, (22 << 3) | 5); pb.insert(pb.end(), 4, 0xCD);
+    Bytes(pb, 23, "skip");
+
+    const std::vector<uint8_t> box = WidevinePssh(pb);
+    CommonEncryptionData parser(box.data(), static_cast<uint16_t>(box.size()));
+
+    EXPECT_FALSE(parser.IsEmpty());
+    uint8_t count = 0;
+    auto keys = parser.Keys();
+    while (keys.Next() == true) {
+        ++count;
+    }
+    EXPECT_EQ(2, count);
+}
+
+TEST(PluginCoverageL1Tests, WidevinePsshWithGroupWireTypeIsRejected)
+{
+    std::vector<uint8_t> pb;
+    Varint(pb, (20 << 3) | 3);
+    const std::vector<uint8_t> box = WidevinePssh(pb);
+    CommonEncryptionData parser(box.data(), static_cast<uint16_t>(box.size()));
+    EXPECT_TRUE(parser.IsEmpty());
+}
+
+TEST(PluginCoverageL1Tests, ProtobufFixedAndNestedMessages)
+{
+    class Inner : public Protobuf::Message {
+    public:
+        Inner() { Add(1, &Value, true); }
+        Protobuf::Fixed32 Value;
+    };
+    class Outer : public Protobuf::Message {
+    public:
+        Outer()
+        {
+            Add(1, &Small);
+            Add(2, &Large);
+            Add(3, &Nested);
+        }
+        Protobuf::Fixed32 Small;
+        Protobuf::Fixed64Type<uint64_t> Large;
+        Inner Nested;
+    };
+
+    std::vector<uint8_t> pb;
+    Varint(pb, (1 << 3) | 5); pb.insert(pb.end(), {0x01, 0x00, 0x00, 0x00});
+    Varint(pb, (2 << 3) | 1); pb.insert(pb.end(), {0x02, 0, 0, 0, 0, 0, 0, 0});
+    Varint(pb, (3 << 3) | 2); Varint(pb, 5);
+    Varint(pb, (1 << 3) | 5); pb.insert(pb.end(), {0x07, 0x00, 0x00, 0x00});
+
+    Outer message;
+    EXPECT_EQ(Protobuf::IElement::WireType::LENGTH_DELIMITED, message.Type());
+    ASSERT_TRUE(message.FromBuffer(pb.data(), static_cast<uint32_t>(pb.size())));
+    EXPECT_TRUE(message.IsSet());
+    EXPECT_TRUE(message.IsValid());
+    EXPECT_EQ(1u, message.Small.Value());
+    EXPECT_EQ(2u, message.Large.Value());
+    EXPECT_EQ(7u, message.Nested.Value.Value());
+
+    Inner missing;
+    EXPECT_FALSE(missing.IsValid());
+    const uint8_t shortFixed[] = {(1 << 3) | 5, 0x01};
+    EXPECT_FALSE(missing.FromBuffer(shortFixed, sizeof(shortFixed)));
+}
+
+TEST(PluginCoverageL1Tests, PlayReadyXmlV4KidIsParsed)
+{
+    const std::vector<uint8_t> xml =
+        Utf16("<WRMHEADER version=\"4.0.0.0\"><DATA><KID>q5HgCTj40kGeNVhTH9Gexw==</KID></DATA></WRMHEADER>");
+    CommonEncryptionData parser(xml.data(), static_cast<uint16_t>(xml.size()));
+    EXPECT_FALSE(parser.IsEmpty());
+}
+
+TEST(PluginCoverageL1Tests, PlayReadyXmlV41KidValueIsParsed)
+{
+    const std::vector<uint8_t> xml = Utf16(
+        "<WRMHEADER version=\"4.1.0.0\"><DATA><PROTECTINFO>"
+        "<KID ALGID=\"AESCTR\" VALUE=\"0IbHou/5s0yzM80yOkKEpQ==\"></KID>"
+        "</PROTECTINFO></DATA></WRMHEADER>");
+    CommonEncryptionData parser(xml.data(), static_cast<uint16_t>(xml.size()));
+    EXPECT_FALSE(parser.IsEmpty());
+}
+
+TEST(PluginCoverageL1Tests, JsonInitDataWithKidAddsKey)
+{
+    const std::string json = "{\"kids\":[\"AAECAwQFBgcICQoLDA0ODw\"]}";
+    CommonEncryptionData parser(reinterpret_cast<const uint8_t*>(json.data()),
+                                static_cast<uint16_t>(json.size()));
+    EXPECT_FALSE(parser.IsEmpty());
+}
+
+class TestOCDM : public Plugin::OCDM {
+public:
+    uint32_t AddRef() const override { return ++_refCount; }
+    uint32_t Release() const override
+    {
+        const uint32_t value = --_refCount;
+        return (value == 0 ? Core::ERROR_DESTRUCTION_SUCCEEDED : Core::ERROR_NONE);
+    }
+    mutable std::atomic<uint32_t> _refCount{1};
+};
+
+TEST(PluginCoverageL1Tests, OcdmPluginQueryInterfaceAndInbound)
+{
+    TestOCDM plugin;
+    void* iplugin = plugin.QueryInterface(PluginHost::IPlugin::ID);
+    ASSERT_NE(nullptr, iplugin);
+    EXPECT_EQ(2u, plugin._refCount.load());
+    static_cast<PluginHost::IPlugin*>(iplugin)->Release();
+    EXPECT_EQ(nullptr, plugin.QueryInterface(Exchange::IContentDecryption::ID));
+    EXPECT_EQ(nullptr, plugin.QueryInterface(Exchange::IMemory::ID));
+
+    Web::Request request;
+    plugin.Inbound(request);
+    EXPECT_EQ(1u, plugin._refCount.load());
+}
+
+TEST(PluginCoverageL1Tests, OcdmDataSystemLoadsDesignators)
+{
+    Plugin::FakeStringIterator* entries = new Plugin::FakeStringIterator({"a", "b"});
+    Plugin::OCDM::Data::System system("com.widevine.alpha", entries);
+    entries->Release();
+    EXPECT_EQ("com.widevine.alpha", system.Name.Value());
+    EXPECT_EQ(2u, system.Designators.Length());
+
+    Plugin::OCDM::Data::System copy(system);
+    EXPECT_EQ(2u, copy.Designators.Length());
+
+    Plugin::OCDM::Data data;
+    data.Systems.Add(copy);
+    EXPECT_EQ(1u, data.Systems.Length());
+}
+
+TEST(PluginCoverageL1Tests, MemoryObserverReportsCurrentProcess)
+{
+    Exchange::IMemory* memory = OCDM::MemoryObserver(nullptr);
+    ASSERT_NE(nullptr, memory);
+    EXPECT_TRUE(memory->IsOperational());
+    EXPECT_EQ(1u, memory->Processes());
+    static_cast<void>(memory->Resident());
+    static_cast<void>(memory->Allocated());
+    static_cast<void>(memory->Shared());
+    Exchange::IMemory* same = memory->QueryInterface<Exchange::IMemory>();
+    EXPECT_EQ(memory, same);
+    same->Release();
+    memory->Release();
+}
+
+} // namespace
