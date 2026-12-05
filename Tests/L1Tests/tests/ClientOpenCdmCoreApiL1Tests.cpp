@@ -1111,6 +1111,28 @@ TEST(ClientOpenCdmCoreApiL1Tests, ConstructSessionForwardsMaximumUint16InitData)
     EXPECT_TRUE(fakeSession.revokeCalled);
 }
 
+// Drop the references OpenCDMSession took on the accessor-created session before replacing it.
+void DropCreatedSession(OpenCDMSession* session)
+{
+    if (session->_sessionExt != nullptr) {
+        session->_sessionExt->Release();
+        session->_sessionExt = nullptr;
+    }
+    if (session->_session != nullptr) {
+        session->_session->Release();
+        session->_session = nullptr;
+    }
+}
+
+// Release the reference FakeOpenCDMAccessor keeps on the session it created.
+void ReleaseAccessorSession(FakeOpenCDMAccessor& accessor)
+{
+    if (accessor.sessionToCreate != nullptr) {
+        accessor.sessionToCreate->Release();
+        accessor.sessionToCreate = nullptr;
+    }
+}
+
 class FakeBufferlessSession : public FakeCoreSession {
 public:
     Exchange::OCDM_RESULT CreateSessionBuffer(std::string& bufferID) override
@@ -1129,8 +1151,8 @@ TEST(ClientOpenCdmCoreApiL1Tests, DecryptWithoutSessionBufferReturnsInvalidBuffe
     OpenCDMSystem system("com.widevine.alpha", "meta");
     auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
                                        Temporary, nullptr, nullptr);
+    DropCreatedSession(session);
     session->_session = fakeSession;
-    session->_sessionExt = nullptr;
 
     uint8_t data[4] = {1, 2, 3, 4};
     EXPECT_EQ(static_cast<uint32_t>(ERROR_INVALID_DECRYPT_BUFFER),
@@ -1150,6 +1172,7 @@ TEST(ClientOpenCdmCoreApiL1Tests, DecryptWithoutSessionBufferReturnsInvalidBuffe
     session->_session = nullptr;
     delete fakeSession;
     session->Release();
+    ReleaseAccessorSession(scoped.accessor);
 }
 
 TEST(ClientOpenCdmCoreApiL1Tests, SessionStatusMapsEveryKeyStatus)
@@ -1159,8 +1182,8 @@ TEST(ClientOpenCdmCoreApiL1Tests, SessionStatusMapsEveryKeyStatus)
     OpenCDMSystem system("com.widevine.alpha", "meta");
     auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
                                        Temporary, nullptr, nullptr);
+    DropCreatedSession(session);
     session->_session = fakeSession;
-    session->_sessionExt = nullptr;
     const uint8_t keyId[16] = {0x10};
 
     EXPECT_EQ(KeyStatus::StatusPending, opencdm_session_status(session, keyId, sizeof(keyId)));
@@ -1168,6 +1191,7 @@ TEST(ClientOpenCdmCoreApiL1Tests, SessionStatusMapsEveryKeyStatus)
     session->_session = nullptr;
     delete fakeSession;
     session->Release();
+    ReleaseAccessorSession(scoped.accessor);
 }
 
 TEST(ClientOpenCdmCoreApiL1Tests, GetSessionFindsSessionWithUsableKey)
@@ -1195,6 +1219,7 @@ TEST(ClientOpenCdmCoreApiL1Tests, GetSessionFindsSessionWithUsableKey)
         found->Release();
     }
     delete session;
+    ReleaseAccessorSession(scoped.accessor);
 }
 
 TEST(ClientOpenCdmCoreApiL1Tests, CoreModuleMetadataIsAvailable)

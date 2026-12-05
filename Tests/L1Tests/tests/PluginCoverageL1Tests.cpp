@@ -46,16 +46,16 @@ using WPEFramework::Plugin::CommonEncryptionData;
 namespace {
 
 // Read by the logger the first time it initialises; WARNING is the default level.
-const int kLoggingEnv = setenv("RDK_ADAPTER_LOGGING_LEVEL", " level=WARNING ", 0);
+const int kLoggingEnv = setenv("RDK_ADAPTER_LOGGING_LEVEL", " level=WARNING ", 1);
 
+// PlayReady headers are UTF-16LE; the test strings are ASCII, so every high byte is zero.
 std::vector<uint8_t> Utf16(const std::string& text)
 {
-    std::vector<uint8_t> out;
-    for (char c : text) {
-        out.push_back(static_cast<uint8_t>(c));
-        out.push_back(0);
+    std::vector<uint8_t> utf16(text.size() * 2, 0);
+    for (size_t index = 0; index < text.size(); ++index) {
+        utf16[index * 2] = static_cast<uint8_t>(text[index]);
     }
-    return out;
+    return utf16;
 }
 
 void Varint(std::vector<uint8_t>& out, uint64_t value)
@@ -392,6 +392,7 @@ TEST_F(OcdmLifecycle, InitializeWithoutImplementationFailsAndCleansUp)
     sink->Activated(nullptr);
     void* same = sink->QueryInterface(RPC::IRemoteConnection::INotification::ID);
     EXPECT_EQ(static_cast<void*>(sink), same);
+    static_cast<RPC::IRemoteConnection::INotification*>(same)->Release();
 
     // A connection that is not the plugin's own must not deactivate the plugin.
     FakeRemoteConnection other;
