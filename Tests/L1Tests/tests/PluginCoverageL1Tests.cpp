@@ -309,6 +309,29 @@ TEST(PluginCoverageL1Tests, ProtobufElementsDeletedThroughInterface)
     EXPECT_EQ("ok", static_cast<Protobuf::Utf8String*>(elements[2].get())->Value());
 }
 
+TEST(PluginCoverageL1Tests, ProtobufScalarTypesUsableAsBaseClasses)
+{
+    struct Small : Protobuf::Fixed32 {};
+    struct Large : Protobuf::Fixed64Type<uint64_t> {};
+    struct Index : Protobuf::UInt32 {};
+    struct Counter : Protobuf::UInt64 {};
+
+    const uint8_t fixed[8] = {0x05, 0, 0, 0, 0, 0, 0, 0};
+    const uint8_t varint[1] = {0x06};
+    Small small;
+    Large large;
+    Index index;
+    Counter counter;
+    EXPECT_EQ(4u, small.Deserialize(fixed, sizeof(fixed)));
+    EXPECT_EQ(8u, large.Deserialize(fixed, sizeof(fixed)));
+    EXPECT_EQ(1u, index.Deserialize(varint, sizeof(varint)));
+    EXPECT_EQ(1u, counter.Deserialize(varint, sizeof(varint)));
+    EXPECT_EQ(5u, small.Value());
+    EXPECT_EQ(5u, large.Value());
+    EXPECT_EQ(6u, index.Value());
+    EXPECT_EQ(6u, counter.Value());
+}
+
 TEST(PluginCoverageL1Tests, OcdmJsonContainersDeletedThroughBase)
 {
     std::unique_ptr<Core::JSON::Container> system(new Plugin::OCDM::Data::System());

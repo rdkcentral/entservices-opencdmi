@@ -716,6 +716,49 @@ jobs:
           -t "entservices-opencdmi coverage"
           filtered_coverage.info
 
+      - name: Coverage summary
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && env.RDK_SERVICES_L1_TEST == 'ON' && inputs.caller_source != 'testframework' }}
+        run: |
+          if [ ! -f coverage/index.html ]; then
+            echo "ERROR: coverage report was not generated"
+            exit 1
+          fi
+          lcov --summary filtered_coverage.info > coverage_statistics.txt 2>&1 || { cat coverage_statistics.txt; exit 1; }
+          cat coverage_statistics.txt
+
+      - name: Upload coverage statistics
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && env.RDK_SERVICES_L1_TEST == 'ON' && inputs.caller_source != 'testframework' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage_report_stats
+          path: coverage_statistics.txt
+          if-no-files-found: error
+
+      # Coverage of the PR target branch, from its latest successful push run
+      - name: Download base branch coverage statistics
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
+        continue-on-error: true
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: tests-trigger.yml
+          workflow_conclusion: success
+          branch: ${{ github.base_ref }}
+          event: push
+          name: coverage_report_stats
+          path: base_coverage
+
+      - name: Compare coverage with base branch
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
+        run: python3 entservices-opencdmi/scripts/coverage/process_coverage_stats.py base_coverage/coverage_statistics.txt coverage_statistics.txt coverage_comment.txt
+
+      - name: Post coverage comment on the PR
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
+        continue-on-error: true
+        uses: peter-evans/create-or-update-comment@v4
+        with:
+          issue-number: ${{ github.event.pull_request.number }}
+          body-path: coverage_comment.txt
+
       - name: Upload artifacts
         if: ${{ !env.ACT && env.RDK_SERVICES_L1_TEST == 'ON' }}
         uses: actions/upload-artifact@v4

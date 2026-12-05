@@ -779,7 +779,8 @@ TEST(ClientOpenCdmCoreApiL1Tests, DisposeCanBeCalled)
     EXPECT_EXIT(
         {
             opencdm_dispose();
-            std::_Exit(0);
+            // A normal exit runs the remaining static destructors after Dispose().
+            std::exit(0);
         },
         ::testing::ExitedWithCode(0), "");
 }
@@ -1167,6 +1168,33 @@ TEST(ClientOpenCdmCoreApiL1Tests, SessionStatusMapsEveryKeyStatus)
     session->_session = nullptr;
     delete fakeSession;
     session->Release();
+}
+
+TEST(ClientOpenCdmCoreApiL1Tests, GetSessionFindsSessionWithUsableKey)
+{
+    ScopedFakeAccessor scoped;
+    const uint8_t keyData[16] = {
+        0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8,
+        0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF, 0xF0
+    };
+    OpenCDMSystem system("com.widevine.alpha", "meta");
+    auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
+                                       Temporary, nullptr, nullptr);
+    session->_sessionId = "lookup-session";
+    session->_keyStatuses.clear();
+    session->_keyStatuses.emplace_back(keyData, static_cast<uint8_t>(sizeof(keyData)));
+    session->_keyStatuses.back().Status(Exchange::ISession::Usable);
+    scoped.accessor.AddSession(session);
+
+    OpenCDMSession* found = opencdm_get_session(keyData, sizeof(keyData), 0);
+    EXPECT_EQ(session, found);
+    EXPECT_EQ(nullptr, opencdm_get_session(keyData, 4, 0));
+
+    scoped.accessor.RemoveSession("lookup-session");
+    if (found != nullptr) {
+        found->Release();
+    }
+    delete session;
 }
 
 TEST(ClientOpenCdmCoreApiL1Tests, CoreModuleMetadataIsAvailable)
