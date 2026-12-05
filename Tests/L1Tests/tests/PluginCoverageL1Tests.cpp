@@ -151,6 +151,7 @@ TEST(PluginCoverageL1Tests, WidevinePsshWithAllFieldsAddsEachKeyId)
 TEST(PluginCoverageL1Tests, WidevinePsshWithGroupWireTypeIsRejected)
 {
     std::vector<uint8_t> pb;
+    Bytes(pb, 2, std::string(16, '\x33'));
     Varint(pb, (20 << 3) | 3);
     const std::vector<uint8_t> box = WidevinePssh(pb);
     CommonEncryptionData parser(box.data(), static_cast<uint16_t>(box.size()));

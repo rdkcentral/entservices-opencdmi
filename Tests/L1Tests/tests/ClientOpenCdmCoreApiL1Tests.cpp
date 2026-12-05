@@ -1178,19 +1178,31 @@ TEST(ClientOpenCdmCoreApiL1Tests, DecryptWithoutSessionBufferReturnsInvalidBuffe
 TEST(ClientOpenCdmCoreApiL1Tests, SessionStatusMapsEveryKeyStatus)
 {
     ScopedFakeAccessor scoped;
-    auto* fakeSession = new FakeCoreSession();
     OpenCDMSystem system("com.widevine.alpha", "meta");
     auto* session = new OpenCDMSession(&system, "cenc", nullptr, 0, nullptr, 0,
                                        Temporary, nullptr, nullptr);
-    DropCreatedSession(session);
-    session->_session = fakeSession;
     const uint8_t keyId[16] = {0x10};
+    const std::pair<Exchange::ISession::KeyStatus, KeyStatus> mapping[] = {
+        {Exchange::ISession::StatusPending, KeyStatus::StatusPending},
+        {Exchange::ISession::Usable, KeyStatus::Usable},
+        {Exchange::ISession::InternalError, KeyStatus::InternalError},
+        {Exchange::ISession::Released, KeyStatus::Released},
+        {Exchange::ISession::Expired, KeyStatus::Expired},
+        {Exchange::ISession::OutputRestricted, KeyStatus::OutputRestricted},
+        {Exchange::ISession::OutputRestrictedHDCP22, KeyStatus::OutputRestrictedHDCP22},
+        {Exchange::ISession::OutputDownscaled, KeyStatus::OutputDownscaled},
+        {Exchange::ISession::HWError, KeyStatus::HWError},
+    };
 
     EXPECT_EQ(KeyStatus::StatusPending, opencdm_session_status(session, keyId, sizeof(keyId)));
+    session->_keyStatuses.clear();
+    session->_keyStatuses.emplace_back(keyId, static_cast<uint8_t>(sizeof(keyId)));
+    for (const auto& entry : mapping) {
+        session->_keyStatuses.back().Status(entry.first);
+        EXPECT_EQ(entry.second, opencdm_session_status(session, keyId, sizeof(keyId)));
+    }
 
-    session->_session = nullptr;
-    delete fakeSession;
-    session->Release();
+    delete session;
     ReleaseAccessorSession(scoped.accessor);
 }
 
