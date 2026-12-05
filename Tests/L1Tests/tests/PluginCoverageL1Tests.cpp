@@ -22,6 +22,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,9 @@
 #include "OCDM.h"
 #include "OpenCDMLogger.h"
 #include "FakeServerInterfaces.h"
+#include "COMLinkMock.h"
+#include "FactoriesImplementation.h"
+#include "ServiceMock.h"
 
 namespace WPEFramework {
 namespace OCDM {
@@ -275,6 +279,107 @@ TEST(PluginCoverageL1Tests, MemoryObserverReportsCurrentProcess)
     EXPECT_EQ(memory, same);
     same->Release();
     memory->Release();
+}
+
+TEST(PluginCoverageL1Tests, ProtobufElementsDeletedThroughInterface)
+{
+    std::vector<std::unique_ptr<Protobuf::IElement>> elements;
+    elements.emplace_back(new Protobuf::Fixed32());
+    elements.emplace_back(new Protobuf::Fixed64Type<uint64_t>());
+    elements.emplace_back(new Protobuf::Utf8String());
+    elements.emplace_back(new Protobuf::Bytes());
+    elements.emplace_back(new Protobuf::RepeatedType<Protobuf::Bytes>());
+    elements.emplace_back(new Protobuf::Message());
+    elements.emplace_back(new Protobuf::UInt32());
+    elements.emplace_back(new Protobuf::UInt64());
+
+    for (const auto& element : elements) {
+        EXPECT_FALSE(element->IsSet());
+    }
+    EXPECT_EQ(Protobuf::IElement::WireType::FIXED32, elements[0]->Type());
+    EXPECT_EQ(Protobuf::IElement::WireType::FIXED64, elements[1]->Type());
+    EXPECT_EQ(Protobuf::IElement::WireType::LENGTH_DELIMITED, elements[2]->Type());
+    EXPECT_EQ(Protobuf::IElement::WireType::LENGTH_DELIMITED, elements[3]->Type());
+    EXPECT_EQ(Protobuf::IElement::WireType::LENGTH_DELIMITED, elements[4]->Type());
+    EXPECT_EQ(Protobuf::IElement::WireType::VARINT, elements[6]->Type());
+    EXPECT_EQ(Protobuf::IElement::WireType::VARINT, elements[7]->Type());
+
+    const uint8_t text[] = {0x02, 'o', 'k'};
+    EXPECT_EQ(3u, elements[2]->Deserialize(text, sizeof(text)));
+    EXPECT_EQ("ok", static_cast<Protobuf::Utf8String*>(elements[2].get())->Value());
+}
+
+TEST(PluginCoverageL1Tests, OcdmJsonContainersDeletedThroughBase)
+{
+    std::unique_ptr<Core::JSON::Container> system(new Plugin::OCDM::Data::System());
+    std::unique_ptr<Core::JSON::Container> data(new Plugin::OCDM::Data());
+    EXPECT_NE(nullptr, system);
+    EXPECT_NE(nullptr, data);
+}
+
+class OcdmLifecycle : public ::testing::Test {
+protected:
+    void SetUp() override
+    {
+        // Out-of-process root, so OCDM::Initialize obtains its implementation through COMLink.
+        ON_CALL(service, ConfigLine()).WillByDefault(::testing::Return(std::string("{\"root\":{\"mode\":\"Local\"}}")));
+        ON_CALL(service, COMLink()).WillByDefault(::testing::Return(&comLink));
+        ON_CALL(service, WebPrefix()).WillByDefault(::testing::Return(std::string("/Service/OCDM")));
+        ON_CALL(service, SubSystems()).WillByDefault(::testing::Return(nullptr));
+        ON_CALL(comLink, Register(::testing::An<RPC::IRemoteConnection::INotification*>()))
+            .WillByDefault(::testing::SaveArg<0>(&sink));
+        ON_CALL(comLink, RemoteConnection(::testing::_)).WillByDefault(::testing::Return(nullptr));
+        PluginHost::IFactories::Assign(&factories);
+    }
+    void TearDown() override { PluginHost::IFactories::Assign(nullptr); }
+
+    ::testing::NiceMock<ServiceMock> service;
+    ::testing::NiceMock<COMLinkMock> comLink;
+    ::testing::NiceMock<FactoriesImplementation> factories;
+    RPC::IRemoteConnection::INotification* sink = nullptr;
+};
+
+TEST_F(OcdmLifecycle, InitializeWithoutImplementationFailsAndCleansUp)
+{
+    TestOCDM plugin;
+    EXPECT_CALL(comLink, Instantiate(::testing::_, ::testing::_, ::testing::_)).WillOnce(::testing::Return(nullptr));
+    EXPECT_CALL(comLink, Unregister(::testing::An<const RPC::IRemoteConnection::INotification*>())).Times(1);
+
+    EXPECT_EQ("OCDM could not be instantiated.", plugin.Initialize(&service));
+    ASSERT_NE(nullptr, sink);
+    sink->Activated(nullptr);
+    void* same = sink->QueryInterface(RPC::IRemoteConnection::INotification::ID);
+    EXPECT_EQ(static_cast<void*>(sink), same);
+}
+
+TEST_F(OcdmLifecycle, InitializeWithoutRemoteConnectionDeinitializesImplementation)
+{
+    TestOCDM plugin;
+    auto* implementation = new Plugin::FakeContentDecryption();
+    EXPECT_CALL(comLink, Instantiate(::testing::_, ::testing::_, ::testing::_))
+        .WillOnce(::testing::DoAll(::testing::SetArgReferee<2>(1u),
+            ::testing::Return(static_cast<void*>(static_cast<Exchange::IContentDecryption*>(implementation)))));
+
+    EXPECT_EQ("OCDM crashed at initialize!", plugin.Initialize(&service));
+}
+
+TEST_F(OcdmLifecycle, ProcessHandlesSessionsAndUnsupportedRequests)
+{
+    TestOCDM plugin;
+    EXPECT_CALL(comLink, Instantiate(::testing::_, ::testing::_, ::testing::_)).WillOnce(::testing::Return(nullptr));
+    plugin.Initialize(&service);
+
+    Web::Request request;
+    request.Verb = Web::Request::HTTP_GET;
+    request.Path = "/Service/OCDM/Sessions";
+    EXPECT_EQ(Web::STATUS_OK, plugin.Process(request)->ErrorCode);
+
+    request.Path = "/Service/OCDM/Designators";
+    EXPECT_EQ(Web::STATUS_BAD_REQUEST, plugin.Process(request)->ErrorCode);
+
+    request.Verb = Web::Request::HTTP_POST;
+    request.Path = "/Service/OCDM/Sessions";
+    EXPECT_EQ(Web::STATUS_BAD_REQUEST, plugin.Process(request)->ErrorCode);
 }
 
 } // namespace

@@ -134,6 +134,7 @@ target_link_directories(${PROJECT_NAME} PUBLIC ${CMAKE_INSTALL_PREFIX}/lib ${CMA
 target_link_libraries(${PROJECT_NAME}
     GTest::gtest_main
     GTest::gtest
+    GTest::gmock
     ${TEST_LIB})
 
 target_include_directories(${PROJECT_NAME}
@@ -144,6 +145,7 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks/devicesettings
         ${CMAKE_SOURCE_DIR}/entservices-testframework/Tests/mocks/thunder
+        ${CMAKE_SOURCE_DIR}/../entservices-testframework/Tests/mocks/thunder
         ${CMAKE_SOURCE_DIR}/Thunder/Source/plugins
         )
 
