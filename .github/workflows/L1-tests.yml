@@ -749,7 +749,7 @@ jobs:
 
       - name: Compare coverage with base branch
         if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
-        run: python3 entservices-opencdmi/scripts/coverage/process_coverage_stats.py base_coverage/coverage_statistics.txt coverage_statistics.txt coverage_comment.txt
+        run: python3 $GITHUB_WORKSPACE/entservices-opencdmi/scripts/coverage/process_coverage_stats.py base_coverage/coverage_statistics.txt coverage_statistics.txt coverage_comment.txt
 
       - name: Post coverage comment on the PR
         if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
