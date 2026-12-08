@@ -210,7 +210,7 @@ namespace Plugin {
                         uint8_t baseLength((sizeof(BufferFileName) / sizeof(TCHAR)) - 1);
 
                         if (actualFile.compare(0, baseLength, BufferFileName) == 0) {
-                            // Than the last part is the number..
+                            // Than the last part is the number.
                             uint8_t number(Core::NumberType<uint8_t>(&(actualFile.c_str()[baseLength]), static_cast<uint32_t>(actualFile.length() - baseLength)).Value());
 
                             if (number <= (sizeof(_occupation) * 8)) {
