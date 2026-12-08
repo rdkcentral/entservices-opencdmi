@@ -315,7 +315,7 @@ namespace Plugin {
                         prctl(PR_SET_NAME, name, 0, 0, 0);
 		if(strcmp(_mediaKeys->GetKeySystem(),"com.apple.fps") == 0 )
 		{
-		     //Prepare for the FPS decryption.
+		     //Prepare for the FPS decryption..
 		     // Retrieve all FPS params from Adminstrative buffer.
 		     //
 		     while (IsRunning() == true)
