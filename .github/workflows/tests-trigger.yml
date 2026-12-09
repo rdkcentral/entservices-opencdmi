@@ -11,6 +11,11 @@ on:
 
 jobs:
   trigger-L1:
+    # pull-requests: write lets L1 post the coverage comment; actions: read fetches the base branch coverage
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
     uses: ./.github/workflows/L1-tests.yml
     with:
       caller_source: local

@@ -180,3 +180,11 @@ On an Ubuntu host with the documented dependencies:
 Each adapter variant intentionally spends roughly 12 seconds in the two
 permanent-restriction timeout cases; the default 60-second per-binary timeout
 should be retained. Do not shorten it below the six-second retry budget.
+
+Adapter retry tests follow decrypt-first behavior: successful decryption skips
+key-status queries, including when the mocked status is HDCP-restricted.
+Failures query status once per attempt and retry after 250 ms only for
+`OutputRestricted` or `OutputRestrictedHDCP22`. Retry cases explicitly mock
+failed decrypt results before success; timeout cases keep decrypt failing and
+the post-failure status restricted for the six-second budget. The multi-decrypt
+variant verifies that retries reattempt the whole batch.

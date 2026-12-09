@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2020 RDK Management
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,6 +22,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <cctype>
+#include <atomic>
 #include <sys/prctl.h>
 
 #include "Module.h"
@@ -42,12 +45,12 @@ namespace Plugin {
 
     static void TrimWs(const std::string& str, size_t& start, size_t& end)
     {
-        while(std::isspace(str[start]) && start < end) {
+        while ((start < end) && std::isspace(static_cast<unsigned char>(str[start]))) {
             ++start;
         }
 
-        while(std::isspace(str[end - 1]) && end - 1 > 0) {
-         --end;
+        while ((end > start) && std::isspace(static_cast<unsigned char>(str[end - 1]))) {
+            --end;
         }
     }
 
@@ -189,8 +192,6 @@ namespace Plugin {
 
                     // We do not expect more that 4 buffers to be allocated concurrently,
                     // so more than X would be dramatic
-                    ASSERT(index < (sizeof(_occupation) * 8));
-
                     if (index < (sizeof(_occupation) * 8)) {
                         _occupation |= (1 << index);
                         locator = _basePath + BufferFileName + Core::NumberType<uint8_t>(index).Text();
@@ -210,7 +211,7 @@ namespace Plugin {
                         uint8_t baseLength((sizeof(BufferFileName) / sizeof(TCHAR)) - 1);
 
                         if (actualFile.compare(0, baseLength, BufferFileName) == 0) {
-                            // Than the last part is the number..
+                            // Than the last part is the number.
                             uint8_t number(Core::NumberType<uint8_t>(&(actualFile.c_str()[baseLength]), static_cast<uint32_t>(actualFile.length() - baseLength)).Value());
 
                             if (number <= (sizeof(_occupation) * 8)) {
@@ -243,6 +244,16 @@ namespace Plugin {
                 SessionImplementation() = delete;
                 SessionImplementation(const SessionImplementation&) = delete;
                 SessionImplementation& operator=(const SessionImplementation&) = delete;
+
+                static std::atomic<uint32_t> _sessionIdCounter;
+
+                static std::string GenerateExtendedSessionId()
+                {
+                    char buffer[64];
+                    uint32_t id = _sessionIdCounter.fetch_add(1, std::memory_order_relaxed);
+                    snprintf(buffer, sizeof(buffer), "ext_session_%u", id);
+                    return std::string(buffer);
+                }
 
                 class MediaStreamProperties : public CDMi::IStreamProperties {
                 public:
@@ -339,17 +350,16 @@ namespace Plugin {
                              if(contentType == 0x80000007)
                               {
                                     svpmemoryhandle = FPSSvpOut();
-                                    printf("*******the svpout = 0x%x***** \n",svpmemoryhandle);fflush(stdout);
+                                    TRACE_L3(_T("FPS SVP out handle 0x%x"), svpmemoryhandle);
                                     decryptedmem =(void *)&svpmemoryhandle;
 
                                }
                                else
                                {
-                                     printf("*********FS Audio Handling*********** \n");fflush(stdout);
                                      //Allocate the memory
                                      decryptedmem = (void *)calloc(1, encryptedDataSize);
                                      if (decryptedmem == nullptr) {
-                                         TRACE(Trace::Error, (_T("FPS audio decrypt: calloc failed for %u bytes"), encryptedDataSize));
+                                         TRACE_L1(_T("FPS audio decrypt: calloc failed for %u bytes"), encryptedDataSize);
                                          Status(static_cast<uint32_t>(-1));
                                          Consumed();
                                          continue;
@@ -369,7 +379,6 @@ namespace Plugin {
                                         decryptedmem);
                                      if ((cr == 0) && (contentType == 0xA)) {
                                          SetBuffer(0, encryptedDataSize, static_cast<uint8_t *>(decryptedmem));
-                                         printf("*******Free the clear data******** \n");fflush(stdout);
                                      }
                                      if (contentType != 0x80000007) {
                                          free(decryptedmem);
@@ -454,7 +463,7 @@ namespace Plugin {
 
                                 if ((cr == 0) && (clearContentSize != 0)) {
                                     if (clearContentSize != BytesWritten()) {
-                                        TRACE(Trace::Information, (_T("Returned clear sample size (%d) differs from encrypted buffer size (%d)"), clearContentSize, BytesWritten()));
+                                        TRACE_L3(_T("Returned clear sample size (%d) differs from encrypted buffer size (%d)"), clearContentSize, BytesWritten());
                                         Size(clearContentSize);
                                     }
 
@@ -605,6 +614,7 @@ namespace Plugin {
                     : _parent(*parent)
                     , _refCount(1)
                     , _keySystem(std::move(keySystem))
+                    , _sessionId(mediaKeySession->GetSessionId())
                     , _mediaKeySession(mediaKeySession)
                     , _mediaKeySessionExt(nullptr)
                     , _sink(this)
@@ -654,7 +664,7 @@ namespace Plugin {
                     : _parent(*parent)
                     , _refCount(1)
                     , _keySystem(keySystem)
-                    , _sessionId("")
+                    , _sessionId(GenerateExtendedSessionId())
                     , _mediaKeySession(dynamic_cast<CDMi::IMediaKeySession*>(mediaKeySession))
                     , _mediaKeySessionExt(mediaKeySession)
                     , _sink(this, callback)
@@ -1019,7 +1029,10 @@ namespace Plugin {
                         memcpy(versionlist32.data(), versionlist, versionListSize * sizeof(uint32_t));
                         const uint32_t* versionlist_converted = versionlist32.data();
 
-                        CDMi::CDMi_RESULT mediasystem_return = system->GenerateChallengeWithVersionList(version, movieId, assetidData, assetidSize, versionlist_converted, versionListSize, streamerChallengeData, streamerChallengeSize, cryptorId, licenseChallenge, licenseChallengeSize, session);
+                        // RPC hands over a non-null pointer for an empty buffer; FairPlay expects NULL when there is no streamer challenge.
+                        const uint8_t* streamerChallenge = (streamerChallengeSize != 0) ? streamerChallengeData : nullptr;
+
+                        CDMi::CDMi_RESULT mediasystem_return = system->GenerateChallengeWithVersionList(version, movieId, assetidData, assetidSize, versionlist_converted, versionListSize, streamerChallenge, streamerChallengeSize, cryptorId, licenseChallenge, licenseChallengeSize, session);
 
                         if (mediasystem_return == CDMi::CDMi_RESULT::CDMi_SUCCESS)
                         {
@@ -1040,13 +1053,21 @@ namespace Plugin {
 
                     CDMi::IMediaKeys* system = _parent.KeySystem(keySystem);
                     if (system != nullptr) {
+                        /* movieIdOut is a caller-sized byte buffer - writing a
+                           uint64_t through it requires at least 8 bytes */
+                        if ((movieIdOut == nullptr) || (movieIdOut_bytes < sizeof(uint64_t))
+                                || ((versionlist == nullptr) && (versionListSize != 0))) {
+                            return result;
+                        }
+
                         // if alignment is not guaranteed, we need to copy the data
                         // Assume versionListSize is the number of uint32_t elements
                         std::vector<uint32_t> versionlist32(versionListSize);
-                        memcpy(versionlist32.data(), versionlist, versionListSize * sizeof(uint32_t));
+                        if (versionListSize > 0) {
+                            memcpy(versionlist32.data(), versionlist, versionListSize * sizeof(uint32_t));
+                        }
                         const uint32_t* versionlist_converted = versionlist32.data();
 
-                        // TODO: if movieIdOut_bytes is not equal to sizeof(uint64_t), this will write out of bounds.
                         CDMi::CDMi_RESULT mediasystem_return = system->CreateMovieSession(version, cert, certificatesize, versionlist_converted, versionListSize, reinterpret_cast<uint64_t*>(movieIdOut));
                         if (mediasystem_return == CDMi::CDMi_RESULT::CDMi_SUCCESS)
                         {
@@ -1272,7 +1293,7 @@ namespace Plugin {
             {
                 CDMi::IMediaKeysExt* systemExt = dynamic_cast<CDMi::IMediaKeysExt*>(_parent.KeySystem(keySystem));
                 if (systemExt) {
-                    return (Exchange::OCDM_RESULT)systemExt->GetDrmSystemTime();
+                    return (Exchange::OCDM_RESULT)systemExt->GetDrmSystemTime(keySystem);
                 }
                 return Exchange::OCDM_RESULT::OCDM_S_FALSE;
             }
@@ -1330,7 +1351,7 @@ namespace Plugin {
             {
                 CDMi::IMediaKeysExt* systemExt = dynamic_cast<CDMi::IMediaKeysExt*>(_parent.KeySystem(keySystem));
                 if (systemExt) {
-                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStopIds(Ids, idsLength, count);
+                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStopIds(keySystem, Ids, idsLength, count);
                 }
                 return Exchange::OCDM_RESULT::OCDM_S_FALSE;
             }
@@ -1344,7 +1365,7 @@ namespace Plugin {
             {
                 CDMi::IMediaKeysExt* systemExt = dynamic_cast<CDMi::IMediaKeysExt*>(_parent.KeySystem(keySystem));
                 if (systemExt) {
-                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStop(sessionID, sessionIDLength, rawData, rawSize);
+                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStop(keySystem, sessionID, sessionIDLength, rawData, rawSize);
                 }
                 return Exchange::OCDM_RESULT::OCDM_S_FALSE;
             }
@@ -1358,7 +1379,7 @@ namespace Plugin {
             {
                 CDMi::IMediaKeysExt* systemExt = dynamic_cast<CDMi::IMediaKeysExt*>(_parent.KeySystem(keySystem));
                 if (systemExt) {
-                    return (Exchange::OCDM_RESULT)systemExt->CommitSecureStop(sessionID, sessionIDLength, serverResponse, serverResponseLength);
+                    return (Exchange::OCDM_RESULT)systemExt->CommitSecureStop(keySystem, sessionID, sessionIDLength, serverResponse, serverResponseLength);
                 }
                 return Exchange::OCDM_RESULT::OCDM_S_FALSE;
             }
@@ -1376,7 +1397,7 @@ namespace Plugin {
             {
                 CDMi::IMediaKeysExt* systemExt = dynamic_cast<CDMi::IMediaKeysExt*>(_parent.KeySystem(keySystem));
                 if (systemExt) {
-                    return (Exchange::OCDM_RESULT)systemExt->DeleteSecureStore();
+                    return (Exchange::OCDM_RESULT)systemExt->DeleteSecureStore(keySystem);
                 }
                 return Exchange::OCDM_RESULT::OCDM_S_FALSE;
             }
@@ -1388,7 +1409,7 @@ namespace Plugin {
             {
                 CDMi::IMediaKeysExt* systemExt = dynamic_cast<CDMi::IMediaKeysExt*>(_parent.KeySystem(keySystem));
                 if (systemExt) {
-                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStoreHash(keyStoreHash, keyStoreHashLength);
+                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStoreHash(keySystem, keyStoreHash, keyStoreHashLength);
                 }
                 return Exchange::OCDM_RESULT::OCDM_S_FALSE;
             }
@@ -1400,7 +1421,7 @@ namespace Plugin {
             {
                 CDMi::IMediaKeysExt* systemExt = dynamic_cast<CDMi::IMediaKeysExt*>(_parent.KeySystem(keySystem));
                 if (systemExt) {
-                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStoreHash(secureStoreHash, secureStoreHashLength);
+                    return (Exchange::OCDM_RESULT)systemExt->GetSecureStoreHash(keySystem, secureStoreHash, secureStoreHashLength);
                 }
                 return Exchange::OCDM_RESULT::OCDM_S_FALSE;
             }
@@ -1610,6 +1631,7 @@ namespace Plugin {
         {
             uint32_t result = Core::ERROR_NONE;
 
+            OpenCDMLogging::Logging::Initialize();
             _shell = service;
 
             _shell->AddRef();
@@ -1655,7 +1677,7 @@ namespace Plugin {
                         }
                     }
                 } else {
-                    SYSLOG(Logging::Startup, (_T("Could not load factory [%s], error [%s]"), Core::File::FileNameExtended(entry.Current()).c_str(), library.Error().c_str()));
+                    TRACE_L2(_T("Could not load factory [%s], error [%s]"), Core::File::FileNameExtended(entry.Current()).c_str(), library.Error().c_str());
                     result = Core::ERROR_OPENING_FAILED;
                 }
             }
@@ -1671,15 +1693,17 @@ namespace Plugin {
 
                     // Find a factory for the key system:
                     std::map<const string, SystemFactory>::iterator factory(factories.find(system));
+                    Core::JSON::ArrayType<Core::JSON::Variant> designatorsArray;
 
                     while (designators.Next() == true) {
                         const string designator(designators.Current().Value());
                         if (designator.empty() == false) {
+                            designatorsArray.Add(Core::JSON::Variant(designator));
                             if (factory != factories.end()) {
                                 _systemToFactory.insert(std::pair<const std::string, SystemFactory>(designator, factory->second));
 
                             } else {
-                                SYSLOG(Logging::Startup, (_T("Required factory [%s], not found for [%s]"), system.c_str(), designator.c_str()));
+                                TRACE_L2(_T("Required factory [%s], not found for [%s]"), system.c_str(), designator.c_str());
                                 result = Core::ERROR_OPENING_FAILED;
                             }
                         }
@@ -1687,8 +1711,18 @@ namespace Plugin {
 
                     //now handle the configuration
                     if (factory != factories.end()) {
+                        Core::JSON::VariantContainer configContainer;
                         const string configuration(index.Current().Configuration.Value());
-                        factory->second.Factory->Initialize(_shell, configuration);
+                        if (configuration.empty() == false) {
+                            configContainer.FromString(configuration);
+                        }
+                        Core::JSON::Variant designators;
+                        designators.Array(designatorsArray);
+                        configContainer.Set(_T("designators"), designators);
+
+                        string initConfiguration;
+                        configContainer.ToString(initConfiguration);
+                        factory->second.Factory->Initialize(_shell, initConfiguration);
                     }
                 }
 
@@ -1702,7 +1736,7 @@ namespace Plugin {
             }
 
             if (_systemToFactory.size() == 0) {
-                SYSLOG(Logging::Startup, (_T("No DRM factories specified. OCDM can not service any DRM requests.")));
+                TRACE_L2(_T("No DRM factories specified. OCDM can not service any DRM requests."));
             }
 
             _entryPoint = Core::Service<AccessorOCDM>::Create<Exchange::IAccessorOCDM>(this, config.SharePath.Value(), config.ShareSize.Value());
@@ -1727,7 +1761,7 @@ namespace Plugin {
                         subSystem->Set(PluginHost::ISubSystem::DECRYPTION, this);
                     }
                     if (_systemToFactory.size() == 0) {
-                        SYSLOG(Logging::Startup, (string(_T("OCDM server has NO key systems registered!!!"))));
+                        TRACE_L1(_T("OCDM server has NO key systems registered!!!"));
                     }
                 }
             }
@@ -1944,5 +1978,9 @@ namespace Plugin {
     };
 
     SERVICE_REGISTRATION(OCDMImplementation, 1, 0);
+
+    // Static member initialization for nested SessionImplementation
+    std::atomic<uint32_t> OCDMImplementation::AccessorOCDM::SessionImplementation::_sessionIdCounter(0);
+
 }
 } /* namespace WPEFramework::Plugin */
