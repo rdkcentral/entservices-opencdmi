@@ -523,6 +523,16 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_once(struct OpenCDMSession
             if (subSample != nullptr) {
                 GstByteReader* reader = gst_byte_reader_new(mappedSubSample, mappedSubSampleSize);
                 subSampleInfoPtr = reinterpret_cast<SubSampleInfo*>(malloc(subSampleCount * sizeof(SubSampleInfo)));
+                if (subSampleInfoPtr == nullptr) {
+                    TRACE_L1("Failed to allocate subsample info buffer.");
+                    result = ERROR_OUT_OF_MEMORY;
+                    gst_buffer_unmap(buffer, &dataMap);
+                    gst_buffer_unmap(subSample, &sampleMap);
+                    gst_buffer_unmap(IV, &ivMap);
+                    gst_buffer_unmap(keyID, &keyIDMap);
+                    gst_byte_reader_free(reader);
+                    goto exit;
+                }
                 for (unsigned int position = 0; position < subSampleCount; position++) {
 
                     gst_byte_reader_get_uint16_be(reader, &subSampleInfoPtr[position].clear_bytes);
@@ -1087,7 +1097,7 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_multi_once(struct OpenCDMS
             }
             RDKPerf perf(perfString.c_str());
 
-            if (s_svpSetValueFn && session->NeedsDecryptToHostUpdate(isSecureMemoryDisabled)) {
+            if (s_svpSetValueFn) {
                 const gboolean decryptToHost = isSecureMemoryDisabled ? TRUE : FALSE;
                 if (!s_svpSetValueFn(session->SessionPrivateData(),
                                 "decryptToHost",

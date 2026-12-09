@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 #include <cctype>
+#include <atomic>
 #include <sys/prctl.h>
 
 #include "Module.h"
@@ -243,6 +244,16 @@ namespace Plugin {
                 SessionImplementation() = delete;
                 SessionImplementation(const SessionImplementation&) = delete;
                 SessionImplementation& operator=(const SessionImplementation&) = delete;
+
+                static std::atomic<uint32_t> _sessionIdCounter;
+
+                static std::string GenerateExtendedSessionId()
+                {
+                    char buffer[64];
+                    uint32_t id = _sessionIdCounter.fetch_add(1, std::memory_order_relaxed);
+                    snprintf(buffer, sizeof(buffer), "ext_session_%u", id);
+                    return std::string(buffer);
+                }
 
                 class MediaStreamProperties : public CDMi::IStreamProperties {
                 public:
@@ -603,6 +614,7 @@ namespace Plugin {
                     : _parent(*parent)
                     , _refCount(1)
                     , _keySystem(std::move(keySystem))
+                    , _sessionId(mediaKeySession->GetSessionId())
                     , _mediaKeySession(mediaKeySession)
                     , _mediaKeySessionExt(nullptr)
                     , _sink(this)
@@ -652,7 +664,7 @@ namespace Plugin {
                     : _parent(*parent)
                     , _refCount(1)
                     , _keySystem(keySystem)
-                    , _sessionId("")
+                    , _sessionId(GenerateExtendedSessionId())
                     , _mediaKeySession(dynamic_cast<CDMi::IMediaKeySession*>(mediaKeySession))
                     , _mediaKeySessionExt(mediaKeySession)
                     , _sink(this, callback)
@@ -1041,13 +1053,21 @@ namespace Plugin {
 
                     CDMi::IMediaKeys* system = _parent.KeySystem(keySystem);
                     if (system != nullptr) {
+                        /* movieIdOut is a caller-sized byte buffer - writing a
+                           uint64_t through it requires at least 8 bytes */
+                        if ((movieIdOut == nullptr) || (movieIdOut_bytes < sizeof(uint64_t))
+                                || ((versionlist == nullptr) && (versionListSize != 0))) {
+                            return result;
+                        }
+
                         // if alignment is not guaranteed, we need to copy the data
                         // Assume versionListSize is the number of uint32_t elements
                         std::vector<uint32_t> versionlist32(versionListSize);
-                        memcpy(versionlist32.data(), versionlist, versionListSize * sizeof(uint32_t));
+                        if (versionListSize > 0) {
+                            memcpy(versionlist32.data(), versionlist, versionListSize * sizeof(uint32_t));
+                        }
                         const uint32_t* versionlist_converted = versionlist32.data();
 
-                        // TODO: if movieIdOut_bytes is not equal to sizeof(uint64_t), this will write out of bounds.
                         CDMi::CDMi_RESULT mediasystem_return = system->CreateMovieSession(version, cert, certificatesize, versionlist_converted, versionListSize, reinterpret_cast<uint64_t*>(movieIdOut));
                         if (mediasystem_return == CDMi::CDMi_RESULT::CDMi_SUCCESS)
                         {
@@ -1958,5 +1978,9 @@ namespace Plugin {
     };
 
     SERVICE_REGISTRATION(OCDMImplementation, 1, 0);
+
+    // Static member initialization for nested SessionImplementation
+    std::atomic<uint32_t> OCDMImplementation::AccessorOCDM::SessionImplementation::_sessionIdCounter(0);
+
 }
 } /* namespace WPEFramework::Plugin */
