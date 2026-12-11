@@ -122,7 +122,7 @@ jobs:
         with:
           repository: rdkcentral/entservices-testframework
           path: entservices-testframework
-          ref: 2.0.0
+          ref: 2.1.7
 
       - name: Checkout entservices-opencdmi
         if: ${{ inputs.caller_source == 'local' }}
@@ -250,7 +250,6 @@ jobs:
           mkdir -p
           headers
           headers/audiocapturemgr
-          headers/rdk/ds
           headers/rdk/iarmbus
           headers/rdk/iarmmgrs-hal
           headers/rdk/halif/
@@ -264,30 +263,6 @@ jobs:
           touch
           audiocapturemgr/audiocapturemgr_iarm.h
           ccec/drivers/CecIARMBusMgr.h
-          rdk/ds/audioOutputPort.hpp
-          rdk/ds/compositeIn.hpp
-          rdk/ds/dsDisplay.h
-          rdk/ds/dsError.h
-          rdk/ds/dsMgr.h
-          rdk/ds/dsTypes.h
-          rdk/ds/dsUtl.h
-          rdk/ds/exception.hpp
-          rdk/ds/hdmiIn.hpp
-          rdk/ds/host.hpp
-          rdk/ds/list.hpp
-          rdk/ds/manager.hpp
-          rdk/ds/sleepMode.hpp
-          rdk/ds/videoDevice.hpp
-          rdk/ds/videoOutputPort.hpp
-          rdk/ds/videoOutputPortConfig.hpp
-          rdk/ds/videoOutputPortType.hpp
-          rdk/ds/videoResolution.hpp
-          rdk/ds/frontPanelIndicator.hpp
-          rdk/ds/frontPanelConfig.hpp
-          rdk/ds/frontPanelTextDisplay.hpp
-          rdk/ds/audioOutputPortType.hpp
-          rdk/ds/audioOutputPortConfig.hpp
-          rdk/ds/pixelResolution.hpp
           rdk/iarmbus/libIARM.h
           rdk/iarmbus/libIBus.h
           rdk/iarmbus/libIBusDaemon.h
@@ -338,6 +313,34 @@ jobs:
           &&
           cmake --install build/googletest
 
+      - name: Checkout entservices-helpers
+        uses: actions/checkout@v3
+        with:
+          repository: rdkcentral/entservices-helpers
+          path: entservices-helpers
+          ref: develop
+
+      - name: Build entservices-helpers
+        run: >
+          cmake -G Ninja
+          -S "$GITHUB_WORKSPACE/entservices-helpers"
+          -B build/entservices-helpers
+          -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/install/usr"
+          -DCMAKE_MODULE_PATH="$GITHUB_WORKSPACE/install/tools/cmake"
+          -DUSE_THUNDER_R4=ON
+          -DHIDE_NON_EXTERNAL_SYMBOLS=OFF
+          -DPLUGIN_HELPERS=ON
+          "-DCMAKE_CXX_FLAGS=
+          -I$GITHUB_WORKSPACE/entservices-testframework/Tests/headers
+          -I$GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/iarmbus
+          -I$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks
+          -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/tr181api.h
+          -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/Iarm.h"
+          &&
+          cmake --build build/entservices-helpers
+          &&
+          cmake --install build/entservices-helpers
+
       - name: Build mocks
         run: >
           cmake
@@ -360,16 +363,14 @@ jobs:
           -DRDK_SERVICES_L1_TEST
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/audiocapturemgr
-          -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/ds
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/iarmbus
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/iarmmgrs-hal
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/ccec/drivers
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/network
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests
-          -I $GITHUB_WORKSPACE/entservices-opencdmi/helpers
+          -I $GITHUB_WORKSPACE/entservices-helpers/helpers
           -I $GITHUB_WORKSPACE/install/usr/include
           -I ./usr/include/libdrm
-          -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/Iarm.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/Rfc.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/RBus.h
@@ -420,7 +421,6 @@ jobs:
           -DRDK_SERVICES_L1_TEST
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/audiocapturemgr
-          -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/ds
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/iarmbus
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/iarmmgrs-hal
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/ccec/drivers
@@ -429,7 +429,6 @@ jobs:
           -I $GITHUB_WORKSPACE/entservices-apis/interfaces
           -I $GITHUB_WORKSPACE/install/usr/include
           -I $GITHUB_WORKSPACE/install/usr/include/WPEFramework
-          -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/Iarm.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/Rfc.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/RBus.h
@@ -457,13 +456,11 @@ jobs:
           -DHAS_RBUS
           -DENABLE_DEVICE_MANUFACTURER_INFO"
           -DCOMCAST_CONFIG=OFF
-          -DCMAKE_DISABLE_FIND_PACKAGE_DS=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_IARMBus=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_Udev=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_RFC=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_RBus=ON
           -DCMAKE_BUILD_TYPE=Debug
-          -DDS_FOUND=ON
           -DHAS_FRONT_PANEL=ON
           -DRDK_SERVICES_L1_TEST=${{env.RDK_SERVICES_L1_TEST}}
           -DUSE_THUNDER_R4=ON
@@ -490,7 +487,6 @@ jobs:
           -DRDK_SERVICES_L1_TEST
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/audiocapturemgr
-          -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/ds
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/iarmbus
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/rdk/iarmmgrs-hal
           -I $GITHUB_WORKSPACE/entservices-testframework/Tests/headers/ccec/drivers
@@ -502,7 +498,6 @@ jobs:
           -I $GITHUB_WORKSPACE/install/usr/include
           -I $GITHUB_WORKSPACE/install/usr/include/WPEFramework
           -I ./usr/include/libdrm
-          -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/devicesettings.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/Iarm.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/Rfc.h
           -include $GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/RBus.h
@@ -533,13 +528,11 @@ jobs:
           -DHAS_RBUS
           -DENABLE_DEVICE_MANUFACTURER_INFO"
           -DCOMCAST_CONFIG=OFF
-          -DCMAKE_DISABLE_FIND_PACKAGE_DS=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_IARMBus=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_Udev=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_RFC=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_RBus=ON
           -DCMAKE_BUILD_TYPE=Debug
-          -DDS_FOUND=ON
           -DRDK_SERVICES_L1_TEST=${{env.RDK_SERVICES_L1_TEST}}
           -DUSE_THUNDER_R4=ON
           -DHIDE_NON_EXTERNAL_SYMBOLS=OFF
@@ -641,11 +634,13 @@ jobs:
           GTEST_OUTPUT="json:$(pwd)/OpenCDMIL1Tests.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIL1Tests"
           GTEST_OUTPUT="json:$(pwd)/OpenCDMIClientCoreL1Tests.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIClientCoreL1Tests"
           GTEST_OUTPUT="json:$(pwd)/OpenCDMIClientCoreMultiL1Tests.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIClientCoreMultiL1Tests"
+          GTEST_OUTPUT="json:$(pwd)/OpenCDMIClientCorePerfL1Tests.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIClientCorePerfL1Tests"
           GTEST_OUTPUT="json:$(pwd)/OpenCDMIAdapterRdkL1Tests.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIAdapterRdkL1Tests"
           GTEST_OUTPUT="json:$(pwd)/OpenCDMIAdapterRdkMultiL1Tests.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIAdapterRdkMultiL1Tests"
           cp -rf $(pwd)/OpenCDMIL1Tests.json $GITHUB_WORKSPACE/OpenCDMIL1TestsWithoutValgrind.json
           cp -rf $(pwd)/OpenCDMIClientCoreL1Tests.json $GITHUB_WORKSPACE/OpenCDMIClientCoreL1TestsWithoutValgrind.json
           cp -rf $(pwd)/OpenCDMIClientCoreMultiL1Tests.json $GITHUB_WORKSPACE/OpenCDMIClientCoreMultiL1TestsWithoutValgrind.json
+          cp -rf $(pwd)/OpenCDMIClientCorePerfL1Tests.json $GITHUB_WORKSPACE/OpenCDMIClientCorePerfL1TestsWithoutValgrind.json
           cp -rf $(pwd)/OpenCDMIAdapterRdkL1Tests.json $GITHUB_WORKSPACE/OpenCDMIAdapterRdkL1TestsWithoutValgrind.json
           cp -rf $(pwd)/OpenCDMIAdapterRdkMultiL1Tests.json $GITHUB_WORKSPACE/OpenCDMIAdapterRdkMultiL1TestsWithoutValgrind.json
 
@@ -657,6 +652,7 @@ jobs:
           valgrind --tool=memcheck --log-file=valgrind_log.OpenCDMIL1Tests --leak-check=yes --show-reachable=yes --track-fds=yes --fair-sched=try env GTEST_OUTPUT="json:$(pwd)/OpenCDMIL1Tests.valgrind.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIL1Tests"
           valgrind --tool=memcheck --log-file=valgrind_log.OpenCDMIClientCoreL1Tests --leak-check=yes --show-reachable=yes --track-fds=yes --fair-sched=try env GTEST_OUTPUT="json:$(pwd)/OpenCDMIClientCoreL1Tests.valgrind.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIClientCoreL1Tests"
           valgrind --tool=memcheck --log-file=valgrind_log.OpenCDMIClientCoreMultiL1Tests --leak-check=yes --show-reachable=yes --track-fds=yes --fair-sched=try env GTEST_OUTPUT="json:$(pwd)/OpenCDMIClientCoreMultiL1Tests.valgrind.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIClientCoreMultiL1Tests"
+          valgrind --tool=memcheck --log-file=valgrind_log.OpenCDMIClientCorePerfL1Tests --leak-check=yes --show-reachable=yes --track-fds=yes --fair-sched=try env GTEST_OUTPUT="json:$(pwd)/OpenCDMIClientCorePerfL1Tests.valgrind.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIClientCorePerfL1Tests"
           valgrind --tool=memcheck --log-file=valgrind_log.OpenCDMIAdapterRdkL1Tests --leak-check=yes --show-reachable=yes --track-fds=yes --fair-sched=try env GTEST_OUTPUT="json:$(pwd)/OpenCDMIAdapterRdkL1Tests.valgrind.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIAdapterRdkL1Tests"
           valgrind --tool=memcheck --log-file=valgrind_log.OpenCDMIAdapterRdkMultiL1Tests --leak-check=yes --show-reachable=yes --track-fds=yes --fair-sched=try env GTEST_OUTPUT="json:$(pwd)/OpenCDMIAdapterRdkMultiL1Tests.valgrind.json" "$GITHUB_WORKSPACE/install/usr/bin/OpenCDMIAdapterRdkMultiL1Tests"
 
@@ -685,6 +681,49 @@ jobs:
           -t "entservices-opencdmi coverage"
           filtered_coverage.info
 
+      - name: Coverage summary
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && env.RDK_SERVICES_L1_TEST == 'ON' && inputs.caller_source != 'testframework' }}
+        run: |
+          if [ ! -f coverage/index.html ]; then
+            echo "ERROR: coverage report was not generated"
+            exit 1
+          fi
+          lcov --summary filtered_coverage.info > coverage_statistics.txt 2>&1 || { cat coverage_statistics.txt; exit 1; }
+          cat coverage_statistics.txt
+
+      - name: Upload coverage statistics
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && env.RDK_SERVICES_L1_TEST == 'ON' && inputs.caller_source != 'testframework' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage_report_stats
+          path: coverage_statistics.txt
+          if-no-files-found: error
+
+      # Coverage of the PR target branch, from its latest successful push run
+      - name: Download base branch coverage statistics
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
+        continue-on-error: true
+        uses: dawidd6/action-download-artifact@bf251b5aa9c2f7eeb574a96ee720e24f801b7c11 # v6
+        with:
+          workflow: tests-trigger.yml
+          workflow_conclusion: success
+          branch: ${{ github.base_ref }}
+          event: push
+          name: coverage_report_stats
+          path: base_coverage
+
+      - name: Compare coverage with base branch
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
+        run: python3 $GITHUB_WORKSPACE/entservices-opencdmi/scripts/coverage/process_coverage_stats.py base_coverage/coverage_statistics.txt coverage_statistics.txt coverage_comment.txt
+
+      - name: Post coverage comment on the PR
+        if: ${{ matrix.coverage == 'with-coverage' && !env.ACT && github.event_name == 'pull_request' && inputs.caller_source != 'testframework' }}
+        continue-on-error: true
+        uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4
+        with:
+          issue-number: ${{ github.event.pull_request.number }}
+          body-path: coverage_comment.txt
+
       - name: Upload artifacts
         if: ${{ !env.ACT && env.RDK_SERVICES_L1_TEST == 'ON' }}
         uses: actions/upload-artifact@v4
@@ -696,11 +735,13 @@ jobs:
             OpenCDMIL1TestsWithoutValgrind.json
             OpenCDMIClientCoreL1TestsWithoutValgrind.json
             OpenCDMIClientCoreMultiL1TestsWithoutValgrind.json
+            OpenCDMIClientCorePerfL1TestsWithoutValgrind.json
             OpenCDMIAdapterRdkL1TestsWithoutValgrind.json
             OpenCDMIAdapterRdkMultiL1TestsWithoutValgrind.json
             OpenCDMIL1Tests.valgrind.json
             OpenCDMIClientCoreL1Tests.valgrind.json
             OpenCDMIClientCoreMultiL1Tests.valgrind.json
+            OpenCDMIClientCorePerfL1Tests.valgrind.json
             OpenCDMIAdapterRdkL1Tests.valgrind.json
             OpenCDMIAdapterRdkMultiL1Tests.valgrind.json
           if-no-files-found: warn

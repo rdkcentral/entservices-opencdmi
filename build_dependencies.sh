@@ -247,7 +247,7 @@ clone_if_missing ThunderClientLibraries --branch R4.4.2 https://github.com/rdkce
 
 clone_if_missing entservices-apis --branch main https://github.com/rdkcentral/entservices-apis.git
 
-clone_if_missing entservices-testframework --branch 2.0.0 https://github.com/rdkcentral/entservices-testframework.git
+clone_if_missing entservices-testframework --branch 2.1.7 https://github.com/rdkcentral/entservices-testframework.git
 
 ############################
 # Build Thunder-Tools

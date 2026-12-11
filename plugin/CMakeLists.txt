@@ -62,6 +62,18 @@ set_target_properties(${PLUGIN_OCDM_IMPLEMENTATION} PROPERTIES
         CXX_STANDARD 11
         CXX_STANDARD_REQUIRED YES)
 
+target_include_directories(${MODULE_NAME}
+        PRIVATE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/..>
+        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}>
+        )
+
+target_include_directories(${PLUGIN_OCDM_IMPLEMENTATION}
+        PRIVATE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/..>
+        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}>
+        )
+
 target_link_libraries(${MODULE_NAME}
         PRIVATE
                 CompileSettingsDebug::CompileSettingsDebug

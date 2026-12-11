@@ -62,7 +62,7 @@ protected:
         , _interested(0)
         , _sessionKeys()
     {
-        TRACE_L1("Trying to open an OCDM connection @ %s\n", domainName);
+        TRACE_L3("Trying to open an OCDM connection @ %s\n", domainName);
         Reconnect(); // make sure ResourceMonitor singleton is created before OpenCDMAccessor so the destruction order is correct
     }
 
@@ -81,7 +81,7 @@ protected:
             ASSERT(_remote != nullptr);
 
             if (_remote == nullptr) {
-                TRACE_L1("Failed to open a channel to OCDM implementation");
+                TRACE_L2("Failed to open a channel to OCDM implementation");
                 if (_client.IsValid()) {
                   _client.Release();
                 }
@@ -106,7 +106,7 @@ public:
             _client.Release();
         }
 
-        TRACE_L1("Destructed the OpenCDMAccessor %p", this);
+        TRACE_L2("Destructed the OpenCDMAccessor %p", this);
     }
     bool WaitForKey(const uint8_t keyLength, const uint8_t keyId[],
         const uint32_t waitTime,
@@ -553,15 +553,15 @@ private:
             , _busy(false)
         {
 
-            TRACE_L1("Constructing buffer client side: %p - %s", this,
+            TRACE_L3("Constructing buffer client side: %p - %s", this,
                 bufferName.c_str());
         }
         virtual ~DataExchange()
         {
             if (_busy == true) {
-                TRACE_L1("Destructed a DataExchange while still in progress. %p", this);
+                TRACE_L2("Destructed a DataExchange while still in progress. %p", this);
             }
-            TRACE_L1("Destructing buffer client side: %p - %s", this,
+            TRACE_L3("Destructing buffer client side: %p - %s", this,
                  Exchange::DataExchange::Name().c_str());
         }
 
@@ -629,7 +629,7 @@ private:
 
         uint32_t Decrypt(uint8_t* encryptedData, uint32_t encryptedDataLength,
             const ::SampleInfo* sampleInfo,
-            uint32_t initWithLast15,
+            uint32_t /* initWithLast15 */,
             const ::MediaProperties* properties)
         {
             int ret = 0;
@@ -674,7 +674,6 @@ private:
                 SubSample(subSampleCount, subSample);
                 SetEncScheme(static_cast<uint8_t>(encScheme));
                 SetEncPattern(pattern.encrypted_blocks,pattern.clear_blocks);
-                InitWithLast15(initWithLast15);
                 if(properties != nullptr) {
                     SetMediaProperties(properties->height, properties->width, properties->media_type);
                 }
@@ -811,8 +810,6 @@ PUSH_WARNING(DISABLE_WARNING_THIS_IN_MEMBER_INITIALIZER_LIST)
         , _sysError(Exchange::OCDM_RESULT::OCDM_SUCCESS)
         , _system(system)
         , _pvtData(nullptr)
-        , _decryptToHostSet(false)
-        , _decryptToHost(false)
     {
         OpenCDMAccessor* accessor = OpenCDMAccessor::Instance();
         std::string bufferId;
@@ -824,7 +821,7 @@ PUSH_WARNING(DISABLE_WARNING_THIS_IN_MEMBER_INITIALIZER_LIST)
             _sessionId, realSession);
 
         if (realSession == nullptr) {
-            TRACE_L1("Creating a Session failed. %d", __LINE__);
+            TRACE_L2("Creating a Session failed. %d", __LINE__);
         } else {
             Session(realSession);
             realSession->Release();
@@ -1035,26 +1032,20 @@ public:
         return _pvtData;
     }
 
-    bool NeedsDecryptToHostUpdate(bool decryptToHost)
-    {
-        if (_decryptToHostSet && (_decryptToHost == decryptToHost)) {
-            return false;
-        }
-        _decryptToHostSet = true;
-        _decryptToHost = decryptToHost;
-        return true;
-    }
-
     uint32_t SessionIdExt() const
     {
-        ASSERT(_sessionExt && "This method only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
+            return OpenCDMError::ERROR_INVALID_SESSION;
+        }
         return _sessionExt->SessionIdExt();
     }
 
     Exchange::OCDM_RESULT SetDrmHeader(const uint8_t drmHeader[],
         uint32_t drmHeaderLength)
     {
-        ASSERT(_sessionExt && "This method only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
+            return Exchange::OCDM_S_FALSE;
+        }
         return _sessionExt->SetDrmHeader(drmHeader, drmHeaderLength);
     }
 
@@ -1062,13 +1053,17 @@ public:
         uint16_t& challengeSize,
         uint32_t isLDL)
     {
-        ASSERT(_sessionExt && "This method only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
+            return Exchange::OCDM_S_FALSE;
+        }
         return _sessionExt->GetChallengeDataExt(challenge, challengeSize, isLDL);
     }
 
     Exchange::OCDM_RESULT CancelChallengeDataExt()
     {
-        ASSERT(_sessionExt && "This method only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
+            return Exchange::OCDM_S_FALSE;
+        }
         return _sessionExt->CancelChallengeDataExt();
     }
 
@@ -1076,20 +1071,26 @@ public:
         uint16_t licenseDataSize,
         uint8_t* secureStopId)
     {
-        ASSERT(_sessionExt && "This method only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
+            return Exchange::OCDM_S_FALSE;
+        }
         return _sessionExt->StoreLicenseData(licenseData, licenseDataSize,
             secureStopId);
     }
 
     Exchange::OCDM_RESULT SelectKeyId(const uint8_t keyLength, const uint8_t keyId[])
     {
-        ASSERT(_sessionExt && "This method only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
+            return Exchange::OCDM_S_FALSE;
+        }
         return _sessionExt->SelectKeyId(keyLength, keyId);
     }
 
     Exchange::OCDM_RESULT CleanDecryptContext()
     {
-        ASSERT(_sessionExt && "This method only works on Exchange::ISessionExt implementations.");
+        if (!CheckSession(__func__)) {
+            return Exchange::OCDM_S_FALSE;
+        }
         return _sessionExt->CleanDecryptContext();
     }
 
@@ -1108,11 +1109,12 @@ public:
 protected:
     void Session(Exchange::ISession* session)
     {
-        ASSERT((_session == nullptr) ^ (session == nullptr));
+        if (!((_session == nullptr) ^ (session == nullptr))) {
+            TRACE_L1("Session(): Invalid state - both _session and session cannot have same nullptr status");
+            return;
+        }
 
         if (session == nullptr) {
-
-            ASSERT (_session != nullptr);
 
             if (_session != nullptr) {
                  _session->Release();
@@ -1160,7 +1162,7 @@ protected:
     void OnKeyMessage(const uint8_t keyMessage[], const uint16_t length, const std::string& URL)
     {
         _URL = URL;
-        TRACE_L1("Received URL: [%s]", _URL.c_str());
+        TRACE_L3("Received license URL (%u chars)", static_cast<unsigned>(_URL.length()));
 
         if (_callback != nullptr && _callback->process_challenge_callback != nullptr) {
             _callback->process_challenge_callback(this, _userData, _URL.c_str(), keyMessage, length);
@@ -1207,6 +1209,15 @@ protected:
     }
 
 private:
+    bool CheckSession(const char* methodName) const
+    {
+        if (_sessionExt != nullptr) {
+            return true;
+        }
+        TRACE_L1("%s() only works on Exchange::ISessionExt implementations.", methodName);
+        return false;
+    }
+
     std::string _sessionId;
     std::atomic<DataExchange*> _decryptSession;
     Exchange::ISession* _session;
@@ -1222,7 +1233,5 @@ private:
     Exchange::OCDM_RESULT _sysError;
     OpenCDMSystem* _system;
     void* _pvtData;
-    bool _decryptToHostSet;
-    bool _decryptToHost;
 };
 
