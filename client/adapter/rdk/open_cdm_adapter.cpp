@@ -494,7 +494,7 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_once(struct OpenCDMSession
                                 "decryptToHost",
                                 (void*)&decryptToHost,
                                 sizeof(decryptToHost))) {
-                    TRACE_L1("Failed to set decryptToHost=%s in SVP context\n", decryptToHost ? "true" : "false");
+                    TRACE_L3("Failed to set decryptToHost=%s in SVP context\n", decryptToHost ? "true" : "false");
                 }
             }
 
@@ -1103,7 +1103,7 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_multi_once(struct OpenCDMS
                                 "decryptToHost",
                                 (void*)&decryptToHost,
                                 sizeof(decryptToHost))) {
-                    TRACE_L1("Failed to set decryptToHost=%s in SVP context\n", decryptToHost ? "true" : "false");
+                    TRACE_L3("Failed to set decryptToHost=%s in SVP context\n", decryptToHost ? "true" : "false");
                 }
             }
 
