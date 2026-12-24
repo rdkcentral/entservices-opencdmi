@@ -242,6 +242,7 @@ EXTERNAL OpenCDMError opencdm_destroy_server_exchange(struct OpenCDMSystem* syst
 EXTERNAL OpenCDMError opencdm_init_library(struct OpenCDMSystem* system);
 EXTERNAL OpenCDMError opencdm_process_license(struct OpenCDMSystem* system, uint32_t version, uint8_t* session, uint32_t sessionsize_bytes,  const uint8_t* licenseData, uint32_t licenseDataSize, uint8_t* cryptoId, uint32_t crytorId_bytes);
 EXTERNAL OpenCDMError opencdm_destroy_cryptor(struct OpenCDMSystem* system, uint32_t version, uint64_t cryptoId);
+EXTERNAL OpenCDMError opencdm_get_library_version(struct OpenCDMSystem* system, uint8_t *versionOut, uint32_t versionOutSize);
 
 #ifdef __cplusplus
 } // extern "C"

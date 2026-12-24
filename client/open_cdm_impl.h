@@ -260,6 +260,20 @@ public:
         }
     }
 
+    virtual Exchange::OCDM_RESULT GetLibraryVersion(const std::string& keySystem, uint8_t* versionOut, uint32_t versionOutSize) const override
+    {
+        Exchange::OCDM_RESULT result = Exchange::OCDM_S_FALSE;
+        if (_remote == nullptr) {
+            Reconnect();
+        }
+        if (_remote == nullptr) {
+            return Exchange::OCDM_RESULT::OCDM_S_FALSE;
+        } else {
+            result = _remote->GetLibraryVersion(keySystem, versionOut, versionOutSize);
+            return result;
+        }
+    }
+
     virtual Exchange::OCDM_RESULT Metricdata(const string& keySystem, uint32_t& length, uint8_t buffer[]) const override {
         Exchange::OCDM_RESULT result = Exchange::OCDM_INVALID_ACCESSOR;
  
