@@ -105,7 +105,11 @@ OpenCDMError opencdm_gstreamer_session_decrypt_once(struct OpenCDMSession* sessi
         if(subSample == NULL && IV == NULL && keyID == NULL) {
             // no encrypted data, skip decryption...
             // But still need to transform buffer for SVP support
-            gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType);
+            if (!gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType)) {
+                TRACE_L1("gst_buffer_svp_transform_from_cleardata failed");
+                gst_buffer_unmap(buffer, &dataMap);
+                return(ERROR_OUT_OF_MEMORY);
+            }
             gst_buffer_unmap(buffer, &dataMap);
             return(ERROR_NONE);
         }
@@ -203,15 +207,22 @@ OpenCDMError opencdm_gstreamer_session_decrypt_once(struct OpenCDMSession* sessi
 
                 if(result == ERROR_NONE) {
                     GstPerf* svpTransform_perf1 = new GstPerf("opencdm_svp_transform_subsample");
-                    gst_buffer_append_svp_transform(session->SessionPrivateData(), buffer, subSample, subSampleCount, svpData);
+                    if (!gst_buffer_append_svp_transform(session->SessionPrivateData(), buffer, subSample, subSampleCount, svpData)) {
+                        TRACE_L1("gst_buffer_append_svp_transform failed");
+                        result = ERROR_OUT_OF_MEMORY;
+                    }
                     delete svpTransform_perf1;
                 }
                 gst_svp_free_data_block(session->SessionPrivateData(), svpData);
             } else {
                 // no encrypted data, skip decryption...
                 // But still need to transform buffer for SVP support
-                gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType);
-                result = ERROR_NONE;
+                if (!gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType)) {
+                    TRACE_L1("gst_buffer_svp_transform_from_cleardata failed");
+                    result = ERROR_OUT_OF_MEMORY;
+                } else {
+                    result = ERROR_NONE;
+                }
             }
             gst_byte_reader_free(reader);
             gst_buffer_unmap(subSample, &sampleMap);
@@ -233,7 +244,10 @@ OpenCDMError opencdm_gstreamer_session_decrypt_once(struct OpenCDMSession* sessi
 
             if(result == ERROR_NONE){
                 GstPerf* svpTransform_perf2 = new GstPerf("opencdm_svp_transform_no_subsample");
-                gst_buffer_append_svp_transform(session->SessionPrivateData(), buffer, NULL, mappedDataSize, svpData);
+                if (!gst_buffer_append_svp_transform(session->SessionPrivateData(), buffer, NULL, mappedDataSize, svpData)) {
+                    TRACE_L1("gst_buffer_append_svp_transform failed");
+                    result = ERROR_OUT_OF_MEMORY;
+                }
                 delete svpTransform_perf2;
             }
             gst_svp_free_data_block(session->SessionPrivateData(), svpData);
@@ -501,7 +515,11 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_once(struct OpenCDMSession
             if (subSample == nullptr && IV == nullptr && keyID == nullptr) {
             // no encrypted data, skip decryption...
             // But still need to transform buffer for SVP support
-                gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType);
+                if (!gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType)) {
+                    TRACE_L1("gst_buffer_svp_transform_from_cleardata failed");
+                    gst_buffer_unmap(buffer, &dataMap);
+                    return(ERROR_OUT_OF_MEMORY);
+                }
                 gst_buffer_unmap(buffer, &dataMap);
                 return(ERROR_NONE);
             }
@@ -607,20 +625,27 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_once(struct OpenCDMSession
                else
                {
                     TRACE_L1("Skipping decrypt as resources have been revoked");
-                    result = ERROR_NONE;
+                    result = ERROR_OUT_OF_MEMORY;
                }
 
                if(result == ERROR_NONE) {
                   GstPerf* svpTransform_perf3 = new GstPerf("opencdm_svp_transform_subsample");
-                  gst_buffer_append_svp_transform(session->SessionPrivateData(), buffer, subSample, subSampleCount, svpData, mappedDataSize);
+                  if (!gst_buffer_append_svp_transform(session->SessionPrivateData(), buffer, subSample, subSampleCount, svpData, mappedDataSize)) {
+                      TRACE_L1("gst_buffer_append_svp_transform failed");
+                      result = ERROR_OUT_OF_MEMORY;
+                  }
                   delete svpTransform_perf3;
                }
                gst_svp_free_data_block(session->SessionPrivateData(), svpData);
            } else {
                // no encrypted data, skip decryption...
                // But still need to transform buffer for SVP support
-               gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType);
-               result = ERROR_NONE;
+               if (!gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffer, mediaType)) {
+                   TRACE_L1("gst_buffer_svp_transform_from_cleardata failed");
+                   result = ERROR_OUT_OF_MEMORY;
+               } else {
+                   result = ERROR_NONE;
+               }
            }
 
             //Clean up
@@ -1145,7 +1170,7 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_multi_once(struct OpenCDMS
                        delete ocdm_perf;
                    } else {
                        TRACE_L1("Skipping decrypt as resources have been revoked");
-                       result = ERROR_NONE;
+                       result = ERROR_OUT_OF_MEMORY;
                    }
 
                    if(result == ERROR_NONE) {
@@ -1166,7 +1191,11 @@ OpenCDMError opencdm_gstreamer_session_decrypt_buffer_multi_once(struct OpenCDMS
             if (result == ERROR_NONE) {
                 for (uint16_t buffIdx = 0; buffIdx < count; ++buffIdx) {
                     if (vProtectionInfo[buffIdx].encrypted == false) {
-                        gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffers[buffIdx], mediaType);
+                        if (!gst_buffer_svp_transform_from_cleardata(session->SessionPrivateData(), buffers[buffIdx], mediaType)) {
+                            TRACE_L1("gst_buffer_svp_transform_from_cleardata failed");
+                            result = ERROR_OUT_OF_MEMORY;
+                            break;
+                        }
                     }
                 }
             }
