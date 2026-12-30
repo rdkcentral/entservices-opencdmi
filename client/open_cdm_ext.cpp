@@ -619,3 +619,19 @@ OpenCDMError opencdm_destroy_cryptor(struct OpenCDMSystem* system, uint32_t vers
     }
     return result;
 }
+
+OpenCDMError opencdm_get_library_version(struct OpenCDMSystem* system, uint8_t* versionOut, uint32_t versionOutSize)
+{
+    ASSERT(system != nullptr);
+    OpenCDMError result(OpenCDMError::ERROR_INVALID_ARG);
+
+    if (system != nullptr) {
+        OpenCDMAccessor* accessor = OpenCDMAccessor::Instance();
+        if(!accessor)
+            return ERROR_INVALID_ACCESSOR;
+
+        std::string keySystem = system->keySystem();
+        result = (OpenCDMError)accessor->GetLibraryVersion(keySystem, versionOut, versionOutSize);
+    }
+    return result;
+}

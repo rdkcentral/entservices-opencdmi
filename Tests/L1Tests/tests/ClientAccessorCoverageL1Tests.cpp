@@ -56,6 +56,7 @@ TEST_F(AccessorCoverage, ExtMovieSessionApisReturnFailureWithoutRemote)
     EXPECT_NE(ERROR_NONE, opencdm_init_library(system));
     EXPECT_NE(ERROR_NONE, opencdm_process_license(system, 1, buffer, sizeof(buffer), buffer, sizeof(buffer), buffer, sizeof(buffer)));
     EXPECT_NE(ERROR_NONE, opencdm_destroy_cryptor(system, 1, 9));
+    EXPECT_NE(ERROR_NONE, opencdm_get_library_version(system, buffer, sizeof(buffer)));
     delete system;
 }
 
@@ -68,6 +69,7 @@ TEST_F(AccessorCoverage, ExtMovieSessionApisRejectNullSystem)
     EXPECT_EQ(ERROR_INVALID_ARG, opencdm_init_library(nullptr));
     EXPECT_EQ(ERROR_INVALID_ARG, opencdm_process_license(nullptr, 1, buffer, 4, buffer, 4, buffer, 4));
     EXPECT_EQ(ERROR_INVALID_ARG, opencdm_destroy_cryptor(nullptr, 1, 9));
+    EXPECT_EQ(ERROR_INVALID_ARG, opencdm_get_library_version(nullptr, buffer, 4));
 }
 
 TEST_F(AccessorCoverage, BaseMethodsWithoutRemoteReturnDefaults)

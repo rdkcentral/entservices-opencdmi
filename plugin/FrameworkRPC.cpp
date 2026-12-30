@@ -1155,6 +1155,31 @@ namespace Plugin {
                     return result;
             }
 
+            Exchange::OCDM_RESULT GetLibraryVersion(const std::string& keySystem, uint8_t* versionOut, uint32_t versionOutSize) const override
+            {
+                    Exchange::OCDM_RESULT result = Exchange::OCDM_S_FALSE;
+                    CDMi::IMediaKeys* system = _parent.KeySystem(keySystem);
+                    if (system != nullptr) {
+                        /* versionOut is a caller-sized byte buffer - writing a
+                           uint32_t through it requires at least 4 bytes */
+                        if ((versionOut == nullptr) || (versionOutSize < sizeof(uint32_t))) {
+                            return result;
+                        }
+
+                        CDMi::CDMi_RESULT mediasystem_return = system->GetLibraryVersion(reinterpret_cast<uint32_t*>(versionOut));
+                        if (mediasystem_return == CDMi::CDMi_RESULT::CDMi_SUCCESS)
+                        {
+                            result = Exchange::OCDM_SUCCESS;
+                        }
+                        else
+                        {
+                            result = Exchange::OCDM_S_FALSE;
+                        }
+                    }
+
+                    return result;
+            }
+
             Exchange::OCDM_RESULT Metricdata(const string& keySystem, uint32_t& bufferSize, uint8_t buffer[]) const override {
                 Exchange::OCDM_RESULT result = Exchange::OCDM_KEYSYSTEM_NOT_SUPPORTED;
 
